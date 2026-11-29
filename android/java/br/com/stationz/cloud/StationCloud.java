@@ -85,6 +85,14 @@ public final class StationCloud {
         "28c9f31d0f8df94bbfbab11fa1852f78ba7e17e021d8d7567a56bd07bab05596",
     };
 
+    /**
+     * A sessão do Station-Z que respondeu: a autoridade (oficial ou teste) e o `session` do `hello` (muda a cada login;
+     * vazio num Station-Z antigo ou sem login). Serve de chave para lembrar o que já foi entregue.
+     */
+    static String session(Conn c, Bundle hello) {
+        return c.authority + ":" + (hello == null ? "" : hello.getString("session", ""));
+    }
+
     /** Conecta ao app, ou null se ele não estiver instalado (ou se quem responde não for o Station-Z). */
     static Conn connect(Context context) {
         for (int i = 0; i < AUTHORITIES.length; i++) {
@@ -165,7 +173,7 @@ public final class StationCloud {
                 Bundle args = new Bundle();
                 args.putString("hash", hash);
                 c.call("restored", args);
-                prefs(context).edit().putString("pushed", hash).apply();
+                prefs(context).edit().putString("pushed@" + session(c, c.call("hello", new Bundle())), hash).apply();
             }
             return true;
         } catch (Exception e) {
@@ -184,20 +192,23 @@ public final class StationCloud {
         try (Conn c = connect(context)) {
             if (c == null) return;
             SharedPreferences p = prefs(context);
+            Bundle hello = c.call("hello", new Bundle());
+            // O que já foi entregue é lembrado por sessão (qual Station-Z e qual login): trocar de conta, reinstalar o
+            // Station-Z ou passar da versão de teste para a oficial entrega tudo de novo.
+            String session = session(c, hello);
             String ach = folders.achievementsJson();
             String achHash = ach == null ? null : SaveFolders.hex(SaveFolders.sha256().digest(ach.getBytes("UTF-8")));
-            if (achHash != null && !achHash.equals(p.getString("ach", null))) {
+            if (achHash != null && !achHash.equals(p.getString("ach@" + session, null))) {
                 Bundle args = new Bundle();
                 args.putString("json", ach);
                 c.call("achievements", args);
                 sendIcons(c, folders);
-                p.edit().putString("ach", achHash).apply();
+                p.edit().putString("ach@" + session, achHash).apply();
             }
             // Sem login ou sem plano o save fica só no celular: nem monta o zip.
-            Bundle hello = c.call("hello", new Bundle());
             if (hello == null || !hello.getBoolean("logged") || !hello.getBoolean("can_sync")) return;
             String hash = folders.contentHash();
-            if (hash == null || hash.equals(p.getString("pushed", null))) return;
+            if (hash == null || hash.equals(p.getString("pushed@" + session, null))) return;
             ParcelFileDescriptor pfd = c.open("upload", "w");
             if (pfd == null) return;
             try (OutputStream out = new FileOutputStream(pfd.getFileDescriptor())) {
@@ -209,7 +220,7 @@ public final class StationCloud {
             args.putString("hash", hash);
             args.putLong("modified", folders.lastModified());
             Bundle res = c.call("commit", args);
-            if (res != null && res.getBoolean("queued", false)) p.edit().putString("pushed", hash).apply();
+            if (res != null && res.getBoolean("queued", false)) p.edit().putString("pushed@" + session, hash).apply();
         } catch (SecurityException e) {
             Log.i(TAG, "jogo não liberado no Station-Z (pacote ou assinatura)");
         } catch (Exception e) {

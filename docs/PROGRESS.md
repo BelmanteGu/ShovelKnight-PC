@@ -1,5 +1,10 @@
 # Progress
 
+## 2026-11-29: the Station-Z library hardened (security review) and checked against the official Station-Z
+
+- The library (`android/java/br/com/stationz/cloud`, copied unchanged from StationZ `sdk/android`) now talks only to the real Station-Z (the provider's package and signing certificate), refuses a restore zip whose names leave the save folder ("zip slip"), remembers what it delivered per Station-Z session (a new login or the official app after the test one gets everything again), and carries `StationOnline` (the online room's addresses).
+- Verified on the Galaxy S23 with the official Station-Z 1.1 against its production server: the save and the achievements reached the cloud after leaving the game.
+
 ## 2026-11-28 — M1: discovery, lift and compile
 
 Base: the GOG offline installer 4.1a (arbys) build 45311, extracted with `innoextract` into `game/` (not committed).
