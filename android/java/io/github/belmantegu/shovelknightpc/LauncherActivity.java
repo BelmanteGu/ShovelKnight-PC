@@ -107,7 +107,10 @@ public class LauncherActivity extends Activity implements LauncherView.Host {
     }
 
     private void launchGame() {
-        startActivity(new Intent(this, GameActivity.class));
+        Intent i = new Intent(this, GameActivity.class);
+        String t = getIntent().getStringExtra(GameActivity.EXTRA_FEAT_TEST);   /* adb test: am start ... --es feat_test 2 */
+        if (t != null) i.putExtra(GameActivity.EXTRA_FEAT_TEST, t);
+        startActivity(i);
         finish();
     }
 

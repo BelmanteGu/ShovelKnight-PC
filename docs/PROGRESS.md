@@ -244,3 +244,14 @@ independent Python cut, the JSON names all 105.
 
 On the S23 the APK installs and opens (the launcher asks for the game files: that phone has no imported copy yet),
 so the phone test with Station-Z waits for an import.
+
+### On the Galaxy S23 (same day)
+
+The game imported from the .zip through the launcher; the Station-Z gate ran first and answered
+`SecurityException: game not allowed` (the game is not registered in the portal yet), then the game opened. The
+runtime cut the 105 icons and read the 105 titles. Test from adb (the launcher forwards it to `GameActivity`, which
+sets `SK_FEAT_TEST`): `adb shell am start -n io.github.belmantegu.shovelknightpc/.LauncherActivity --es feat_test 2`.
+The game's own toast showed; after closing (5 s later) and opening again, the log said "1 unlocked in the game's
+save": the game writes the feat into saveData.bin by itself.
+
+![The game's toast on the S23](media/feat-toast-s23.jpg)

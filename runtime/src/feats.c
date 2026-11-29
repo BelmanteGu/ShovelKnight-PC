@@ -238,7 +238,9 @@ void feats_frame(CPU *c, uint32_t frame) {
     int dirty = 0;
     if (!have_text && R32(0x00D3407Cu) == GAMESTATE_MENU_TITLE) {
         int n = read_texts(c);
-        fprintf(stderr, "usf: feats: %d titles from the game's text\n", n);
+        int in_save = 0;
+        for (int i = 0; i < NFEATS; i++) in_save += R32(MGR + 0x14u + 4u * (uint32_t)i) != 0;
+        fprintf(stderr, "usf: feats: %d titles from the game's text; %d unlocked in the game's save\n", n, in_save);
         have_text = 1;
         dirty = 1;
     }

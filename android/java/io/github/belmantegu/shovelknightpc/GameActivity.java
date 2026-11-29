@@ -10,6 +10,19 @@ import java.io.File;
  * player's own copy (Importer); without it, the external files folder + /game (tools/android/push_game.sh, adb).
  */
 public class GameActivity extends SDLActivity {
+    /** test: the game's own unlock is called for this feat index at the title (SK_FEAT_TEST, runtime/src/feats.c) */
+    static final String EXTRA_FEAT_TEST = "feat_test";
+
+    @Override
+    protected void onCreate(android.os.Bundle b) {
+        String t = getIntent().getStringExtra(EXTRA_FEAT_TEST);
+        try {
+            if (t != null) android.system.Os.setenv("SK_FEAT_TEST", t, true);
+            else android.system.Os.unsetenv("SK_FEAT_TEST");
+        } catch (android.system.ErrnoException ignored) {}
+        super.onCreate(b);
+    }
+
     @Override
     protected String[] getLibraries() { return new String[] {"SDL3", "main"}; }
 
