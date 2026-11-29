@@ -32,7 +32,7 @@ static uint32_t next_tid = 0x100;
 
 extern uint32_t g_image_base, g_entry;
 int load_image(const char *path);
-int load_module(const char *path, const char *name, uint32_t *entry);
+int load_module(const char *path, const char *name, uint32_t base, uint32_t *entry);
 uint32_t module_base(const char *name);
 uint32_t guest_call(CPU *c, uint32_t addr, int conv, int n, ...);
 void callsites_init(void);
@@ -458,6 +458,16 @@ int main(int argc, char **argv) {
         static char es[1200];
         if (getcwd(es, 1000)) { strcat(es, "/private/analysis/extra_starts.txt"); setenv("USF_EXTRA_STARTS", es, 0); }
     }                        /* before chdir: the table path is relative to the repository */
+    /* FMOD's DLLs are lifted with the game (private/lifted_fmodex, _fmod_event): loaded first so the executable's
+     * imports bind to their exports. Both want 0x10000000; fmod_event.dll was lifted at 0x11000000. */
+    static const struct { const char *file; uint32_t base; } dlls[] = {{"fmodex.dll", 0}, {"fmod_event.dll", 0x11000000u}};
+    uint32_t dll_entry[2] = {0}, dll_base[2] = {0};
+    for (int i = 0; i < 2; i++) {
+        char p[1200];
+        snprintf(p, sizeof p, "%s/%s", g_game_dir, dlls[i].file);
+        if (load_module(p, dlls[i].file, dlls[i].base, &dll_entry[i])) { fprintf(stderr, "usf: cannot load %s\n", p); return 1; }
+        dll_base[i] = module_base(dlls[i].file);
+    }
     char exe[1200];
     snprintf(exe, sizeof exe, "%s/%s", g_game_dir, GAME_EXE);
     if (load_image(exe)) { fprintf(stderr, "usf: cannot load %s\n", exe); return 1; }
@@ -470,6 +480,11 @@ int main(int argc, char **argv) {
     build_peb();
     CPU *c = cpu_alloc();
     cpu_on_new_stack(c, 0x400000u);
+    for (int i = 0; i < 2; i++) {                             /* DllMain(hinst, DLL_PROCESS_ATTACH, 0): their CRTs */
+        uint32_t r = guest_call(c, dll_entry[i], CONV_STDCALL, 3, dll_base[i], 1u, 0u);
+        usf_log("%s DllMain -> %u\n", dlls[i].file, r);
+        if (!r) { fprintf(stderr, "usf: %s failed to initialise\n", dlls[i].file); return 1; }
+    }
     fprintf(stderr, "usf: starting %s at %08x (game folder %s)\n", GAME_EXE, g_entry, g_game_dir);
     c->esp -= 4u;
     W32(c->esp, THUNK_BASE - 16u);

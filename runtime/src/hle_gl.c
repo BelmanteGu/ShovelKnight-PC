@@ -11,6 +11,7 @@
  */
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengles2.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "hle.h"
@@ -45,7 +46,42 @@ G(egl_create_context) {
 }
 G(egl_destroy_context) { (void)c; (void)a; if (ctx) SDL_GL_DestroyContext(ctx); ctx = NULL; return 1; }
 G(egl_make_current) { (void)c; return SDL_GL_MakeCurrent(sk_window, ARG(3) ? ctx : NULL) ? 1 : 0; }   /* (dpy, draw, read, ctx) */
-G(egl_swap_buffers) { (void)c; (void)a; SDL_GL_SwapWindow(sk_window); return 1; }
+/* SK_SHOT=<frame>:<file.ppm>[,<frame>:<file.ppm>...]: the back buffer of those frames, for docs and tests */
+static void shot(uint32_t frame) {
+    const char *spec = getenv("SK_SHOT");
+    if (!spec) return;
+    for (const char *p = spec; p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : NULL) {
+        char path[512];
+        unsigned f = 0;
+        if (sscanf(p, "%u:%511[^,]", &f, path) != 2 || f != frame) continue;
+        int w = 0, h = 0;
+        SDL_GetWindowSizeInPixels(sk_window, &w, &h);
+        uint8_t *px = malloc((size_t)w * h * 4);
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        FILE *o = fopen(path, "wb");
+        if (o) {
+            fprintf(o, "P6\n%d %d\n255\n", w, h);
+            for (int y = h - 1; y >= 0; y--)
+                for (int x = 0; x < w; x++) fwrite(px + ((size_t)y * w + x) * 4, 1, 3, o);
+            fclose(o);
+            fprintf(stderr, "usf: frame %u -> %s (%dx%d)\n", frame, path, w, h);
+        }
+        free(px);
+    }
+}
+G(egl_swap_buffers) {
+    (void)c; (void)a;
+    static uint32_t frame;
+    shot(++frame);
+    if (frame % 300 == 0 && getenv("SK_FPS")) {                /* SK_FPS=1: frames per second every 300 frames */
+        static uint64_t t0;
+        uint64_t t = SDL_GetTicks();
+        fprintf(stderr, "usf: frame %u, %.1f fps\n", frame, t0 ? 300000.0 / (double)(t - t0) : 0.0);
+        t0 = t;
+    }
+    SDL_GL_SwapWindow(sk_window);
+    return 1;
+}
 G(egl_get_proc_address);
 
 /* ---- GLES 2 ---- */

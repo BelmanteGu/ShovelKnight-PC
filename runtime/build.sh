@@ -12,6 +12,9 @@ for f in runtime/src/*.c; do
 done
 wait
 [ ! -e private/build/obj/FAILED ] || { echo "runtime: compile errors above"; exit 1; }
-nice -n 19 clang -O2 -ffp-contract=off -fwrapv -fno-strict-aliasing -Iruntime/include -Iprivate/lifted -c private/lifted/lifted_table.c -o private/build/obj/lifted_table.o
-nice -n 19 clang -rdynamic -o private/build/shovelknight private/build/obj/*.o private/obj/x64/lifted_[0-9]*.o -lm -lpthread -lGLESv2 $(pkg-config --libs sdl3)
+for m in "" _fmodex _fmod_event; do         # the game's and FMOD's address tables (tools/lift/lift.py --table)
+  nice -n 19 clang -O2 -Iruntime/include -Iprivate/lifted$m -c private/lifted$m/lifted_table.c -o private/build/obj/lifted_table$m.o
+done
+nice -n 19 clang -rdynamic -o private/build/shovelknight private/build/obj/*.o private/obj/x64/lifted_[0-9]*.o \
+  private/obj_fmodex/x64/lifted_[0-9]*.o private/obj_fmod_event/x64/lifted_[0-9]*.o -lm -lpthread -lGLESv2 $(pkg-config --libs sdl3)
 echo "built private/build/shovelknight"

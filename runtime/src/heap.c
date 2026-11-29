@@ -13,7 +13,7 @@
 
 #include "hle.h"
 
-#define ARENA_LO 0x01000000u
+#define ARENA_LO 0x11100000u   /* below: the image (0x400000), fmodex.dll (0x10000000), fmod_event.dll (0x11000000) */
 #define ARENA_HI 0x40000000u
 #define PAGES_LO 0x40000000u
 #define PAGES_HI 0x7E000000u

@@ -5,8 +5,9 @@ a union of floats, doubles and integers): moves, scalar and packed float arithme
 shuffles and the few integer SIMD forms the game uses; or None when the instruction has no xmm operand.
 The generated C must be compiled with -ffp-contract=off and without fast-math, so that every operation rounds exactly
 as the SSE unit does (no fused multiply-add): the game's simulation must give the same numbers on every machine.
-What it does not do: MMX (6 instructions in the whole game: reported as unsupported) or the x87 stack (emit_x87.py).
+What it does not do: the integer SIMD forms of emit_simdint.py (called from here) or the x87 stack (emit_x87.py).
 """
+import emit_simdint
 from ops import Unsupported
 
 # SSE instructions that can have no xmm operand (memory source, general register destination)
@@ -133,7 +134,13 @@ def emit(ins, o):
     m = ins.mnemonic
     ops = ins.operands
     if any(_is_mm(o, op) for op in ops):
-        return _mmx(m, ins, o)
+        try:
+            return _mmx(m, ins, o)
+        except Unsupported:
+            r = emit_simdint.emit(m, ins, o, _is_mm, _mm, _is_xmm, _x, _src128)
+            if r is None:
+                raise
+            return r
     if not any(_is_xmm(o, op) for op in ops if op.type == 1) and m not in SSE_NO_XMM:
         if m in ("ldmxcsr", "stmxcsr"):
             return ["c->mxcsr = R32(%s);" % o.addr(ops[0])] if m == "ldmxcsr" else ["W32(%s, c->mxcsr);" % o.addr(ops[0])]
@@ -298,4 +305,7 @@ def emit(ins, o):
         return [o.write(d, "%s.w[%d]" % (_x(o, s), ops[2].imm & 7), 4)]
     if m == "pinsrw":
         return ["%s.w[%d] = (uint16_t)%s;" % (D, ops[2].imm & 7, o.read(s, 2))]
+    r = emit_simdint.emit(m, ins, o, _is_mm, _mm, _is_xmm, _x, _src128)
+    if r is not None:
+        return r
     raise Unsupported("SSE " + m)

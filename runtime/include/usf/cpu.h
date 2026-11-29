@@ -62,6 +62,9 @@ typedef double f64a __attribute__((aligned(1), may_alias));
 #define WF32(a, v) (*(f32a *)HOST(a) = (float)(v))
 #define WF64(a, v) (*(f64a *)HOST(a) = (double)(v))
 
+/* clamp for the saturating SIMD forms (tools/lift/emit_simdint.py) */
+#define USF_SAT(v, lo, hi) ({ int64_t _v = (v); _v < (lo) ? (lo) : _v > (hi) ? (hi) : _v; })
+
 static inline XMM xmm_load(uint32_t a) { XMM x; memcpy(&x, HOST(a), 16); return x; }
 static inline void xmm_store(uint32_t a, XMM x) { memcpy(HOST(a), &x, 16); }
 

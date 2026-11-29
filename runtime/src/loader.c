@@ -98,7 +98,21 @@ static uint32_t export_of(const Module *m, const char *name) {
     return 0;
 }
 
-static int load_pe(const char *path, uint32_t *base_out, uint32_t *size_out, uint32_t *entry_out, int reserve) {
+/* .reloc: add `delta` to every HIGHLOW (type 3) slot, for a DLL loaded away from its preferred base */
+static void relocate(uint32_t base, uint32_t opt, uint32_t delta) {
+    uint32_t rva = R32(base + opt + 136), size = R32(base + opt + 140), n = 0;
+    for (uint32_t blk = base + rva, end = base + rva + size; blk < end && R32(blk + 4); blk += R32(blk + 4)) {
+        uint32_t page = base + R32(blk), cnt = (R32(blk + 4) - 8) / 2;
+        for (uint32_t i = 0; i < cnt; i++) {
+            uint16_t e = R16(blk + 8 + 2 * i);
+            if ((e >> 12) == 3) { W32(page + (e & 0xFFF), R32(page + (e & 0xFFF)) + delta); n++; }
+        }
+    }
+    usf_log("relocated %u slots by %+d\n", n, (int)delta);
+}
+
+static int load_pe(const char *path, uint32_t *base_out, uint32_t *size_out, uint32_t *entry_out, int reserve,
+                   uint32_t want_base) {
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
     fseek(f, 0, SEEK_END);
@@ -110,7 +124,7 @@ static int load_pe(const char *path, uint32_t *base_out, uint32_t *size_out, uin
     uint32_t pe = rd32(file + 0x3C);
     uint32_t nsec = file[pe + 6] | file[pe + 7] << 8;
     uint32_t opt = pe + 24, optsize = file[pe + 20] | file[pe + 21] << 8;
-    uint32_t base = rd32(file + opt + 28), size = rd32(file + opt + 56);
+    uint32_t pref = rd32(file + opt + 28), base = want_base ? want_base : pref, size = rd32(file + opt + 56);
     if (reserve && gpages(base, size) != base) { free(file); return -3; }   /* a DLL: claim its range first */
     uint32_t hdr = rd32(file + opt + 60);
     memcpy(HOST(base), file, hdr);
@@ -118,6 +132,10 @@ static int load_pe(const char *path, uint32_t *base_out, uint32_t *size_out, uin
         const uint8_t *s = file + opt + optsize + 40 * i;
         uint32_t vsize = rd32(s + 8), va = rd32(s + 12), raw = rd32(s + 16), off = rd32(s + 20);
         memcpy(HOST(base + va), file + off, raw < vsize ? raw : vsize);
+    }
+    if (base != pref) {
+        relocate(base, opt, base - pref);
+        W32(base + opt + 28, base);                            /* the image now says where it is */
     }
     *base_out = base;
     *size_out = size;
@@ -157,11 +175,12 @@ static int load_pe(const char *path, uint32_t *base_out, uint32_t *size_out, uin
     return 0;
 }
 
-/* A DLL that has lifted code (see usf/table.h): loaded, its exports kept for the executable's imports. */
-int load_module(const char *path, const char *name, uint32_t *entry) {
+/* A DLL that has lifted code (see usf/table.h): loaded (at `base`, or its own when 0; the lifted code was made for
+ * that address), its exports kept for the imports of what is loaded after it. */
+int load_module(const char *path, const char *name, uint32_t base, uint32_t *entry) {
     if (nmods >= 4) return -1;
     Module *m = &mods[nmods];
-    int r = load_pe(path, &m->base, &m->size, &m->entry, 1);
+    int r = load_pe(path, &m->base, &m->size, &m->entry, 0, base);   /* below the heap arena: no reservation */
     if (r) return r;
     snprintf(m->name, sizeof m->name, "%s", name);
     m->exports = R32(m->base + R32(m->base + 0x3C) + 24 + 96) ? m->base + R32(m->base + R32(m->base + 0x3C) + 24 + 96) : 0;
@@ -178,7 +197,7 @@ uint32_t module_base(const char *name) {
 
 extern uint32_t g_text_lo, g_text_hi;
 int load_image(const char *path) {
-    int r = load_pe(path, &g_image_base, &g_image_size, &g_entry, 0);
+    int r = load_pe(path, &g_image_base, &g_image_size, &g_entry, 0, 0);
     if (!r) {                                                  /* the first section is the code (.text) */
         uint32_t pe = g_image_base + R32(g_image_base + 0x3C), sec = pe + 24 + R16(pe + 20);
         g_text_lo = g_image_base + R32(sec + 12);

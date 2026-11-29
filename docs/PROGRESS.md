@@ -49,3 +49,23 @@ guest vtables), **`fmodex.dll` and `fmod_event.dll` get lifted too** (0.9 + 0.3 
 imports only kernel32 / winmm / a few stubs). FMOD then runs exactly as on Windows and only its audio output
 (`waveOut`) needs a bridge to SDL3. Both DLLs want base 0x10000000: `fmod_event.dll` is lifted rebased, and the
 loader applies its relocations.
+
+## 2026-11-28 — M2/M3: FMOD lifted, the title screen drawn natively at 60 fps
+
+![title screen, native Linux build](media/m3-title-native.png)
+
+*Frame 900 of a hidden test run (`SK_SHOT`), the GLES back buffer read back: Linux x86-64, no Wine, Mesa GLES 3.2.*
+
+- **FMOD lifted with the game.** `fmodex.dll` (3,803 functions) and `fmod_event.dll` (2,188) go through the same
+  discovery and lifter (`private/lifted_fmodex`, `private/lifted_fmod_event`, each with its own address table, merged
+  at startup in `dispatch.c`). `fmod_event.dll` is lifted rebased to 0x11000000 (a rebased copy in `private/modules`
+  only for analysis); the loader loads the original and applies its `.reloc`. Their `DllMain`s run before the game's
+  entry point; the heap arena now starts above them (0x11100000).
+- **Integer SIMD** (`tools/lift/emit_simdint.py`): unpacks, saturating packs and adds, 16-bit multiplies,
+  `pmaddwd`, averages, word shifts, `pshuflw/hw/w`, `cvtpi2ps`/`cvtps2pi`, non-temporal stores, for MMX and SSE2
+  with one lane engine. The game and FMOD now lift with only 3DNow! (never taken: no 3DNow! in our cpuid) and
+  16-bit/segment oddities left.
+- **winmm `waveOut` on SDL3** (`hle_winmm.c`) for FMOD's output, with the registry / ACM / sockets answering "not
+  available".
+- The game boots, loads its data and runs the title screen at 62 fps. FMOD asks for DirectSound first and reports no
+  device, so the game continues **without sound** (next: DirectSound for FMOD). `SK_FPS=1` prints the frame rate.

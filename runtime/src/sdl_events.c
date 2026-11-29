@@ -39,6 +39,7 @@ static void push_raw(const uint8_t *ev) {
 static void deliver(uint8_t *ev) {
     uint32_t type = *(uint32_t *)ev;
     if (IS_DISABLED(type & 0xFFFF)) return;
+    if (usf_log_on || getenv("SK_LOG_EVENTS")) fprintf(stderr, "sdl event %04x (%u)\n", type, ev[12]);
     if (pump_cpu && (filter_fn || watch_fn[0])) {
         uint32_t g = gmalloc(SDL2_EVENT_SIZE);
         memcpy(HOST(g), ev, SDL2_EVENT_SIZE);

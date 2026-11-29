@@ -107,6 +107,8 @@ static uint32_t set_event(uint32_t h, int state, int pulse) {
     return 1;
 }
 uint32_t k32_SetEvent(CPU *c, uint32_t a) { (void)c; return set_event(ARG(0), 1, 0); }
+uint32_t hle_set_event(uint32_t h);
+uint32_t hle_set_event(uint32_t h) { return set_event(h, 1, 0); }   /* from host threads (hle_winmm.c) */
 uint32_t k32_ResetEvent(CPU *c, uint32_t a) { (void)c; return set_event(ARG(0), 0, 0); }
 uint32_t k32_PulseEvent(CPU *c, uint32_t a) { (void)c; return set_event(ARG(0), 1, 1); }
 

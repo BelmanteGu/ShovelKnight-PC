@@ -78,14 +78,35 @@ int usf_thunk_call(CPU *c, uint32_t target) {
     return 1;
 }
 
+/* The lifted functions of the executable and of the lifted DLLs (FMOD), merged once into one sorted table. */
+extern const USFEntry usf_table_fmodex[], usf_table_fmod_event[];
+extern const unsigned usf_table_fmodex_count, usf_table_fmod_event_count;
+static const USFEntry *all;
+static unsigned all_count;
+static pthread_once_t all_once = PTHREAD_ONCE_INIT;
+static int by_addr(const void *x, const void *y) {
+    uint32_t a = ((const USFEntry *)x)->addr, b = ((const USFEntry *)y)->addr;
+    return a < b ? -1 : a > b;
+}
+static void merge_tables(void) {
+    const USFEntry *t[3] = {usf_table, usf_table_fmodex, usf_table_fmod_event};
+    unsigned n[3] = {usf_table_count, usf_table_fmodex_count, usf_table_fmod_event_count}, k = 0;
+    USFEntry *m = malloc(sizeof *m * (n[0] + n[1] + n[2]));
+    for (int i = 0; i < 3; i++) { memcpy(m + k, t[i], sizeof *m * n[i]); k += n[i]; }
+    qsort(m, k, sizeof *m, by_addr);
+    all = m;
+    all_count = k;
+}
+
 /* the entry for guest address a (binary search), or -1 */
 static long find(uint32_t a) {
-    unsigned lo = 0, hi = usf_table_count;
+    pthread_once(&all_once, merge_tables);
+    unsigned lo = 0, hi = all_count;
     while (lo < hi) {
         unsigned mid = (lo + hi) / 2;
-        if (usf_table[mid].addr < a) lo = mid + 1; else hi = mid;
+        if (all[mid].addr < a) lo = mid + 1; else hi = mid;
     }
-    return lo < usf_table_count && usf_table[lo].addr == a ? (long)lo : -1;
+    return lo < all_count && all[lo].addr == a ? (long)lo : -1;
 }
 
 /* A direct-mapped cache in front of the binary search (16 scattered reads over 45,000 entries at every virtual call:
@@ -96,11 +117,11 @@ static uint64_t icache[1u << ICACHE_BITS];
 static void (*lookup(uint32_t a))(CPU *) {
     uint32_t h = (a * 2654435761u) >> (32 - ICACHE_BITS);
     uint64_t v = __atomic_load_n(&icache[h], __ATOMIC_RELAXED);
-    if (v && (uint32_t)(v >> 32) == a) return usf_table[(uint32_t)v].fn;
+    if (v && (uint32_t)(v >> 32) == a) return all[(uint32_t)v].fn;
     long i = find(a);
     if (i < 0) return NULL;
     __atomic_store_n(&icache[h], (uint64_t)a << 32 | (uint32_t)i, __ATOMIC_RELAXED);
-    return usf_table[i].fn;
+    return all[i].fn;
 }
 
 void usf_icall(CPU *c, uint32_t target) {
