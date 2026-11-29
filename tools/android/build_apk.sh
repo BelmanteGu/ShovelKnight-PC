@@ -65,6 +65,14 @@ with zipfile.ZipFile("private/android/apk/unsigned.apk", "a", zipfile.ZIP_DEFLAT
         z.write(so, "lib/arm64-v8a/" + os.path.basename(so))
     for a in sorted(glob.glob("android/assets/*")):       # the launcher's font (Press Start 2P, OFL)
         z.write(a, "assets/" + os.path.basename(a))
+    # personal builds: the launcher's art from the player's own copy (private/launcher, docs/mockups/launcher.html);
+    # SK_PUBLIC=1 leaves it out (the launcher then uses its own stand-ins and the logo the runtime cuts out later)
+    if not os.environ.get("SK_PUBLIC") and os.path.exists("private/launcher/panel9.png"):
+        for n in ("logo.png", "cursor.png", "panel9.png", "brackets.png"):
+            z.write("private/launcher/" + n, "assets/game/" + n)
+        js = open("private/launcher/font_fnt.js").read()
+        z.writestr("assets/game/font.json", js[js.index("=") + 1:].rstrip().rstrip(";"))
+        print("personal build: the launcher art from private/launcher")
 PY
 $BT/zipalign -f -P 16 4 $W/unsigned.apk $W/aligned.apk
 KEY=private/android/debug.keystore

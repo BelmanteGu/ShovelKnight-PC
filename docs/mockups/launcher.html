@@ -36,43 +36,34 @@ p.note{opacity:.75;font-size:13px}
 No app de verdade, a tela 1 aparece antes de existir qualquer arquivo do jogo: ali só pode haver arte nossa; com os
 assets reais ficam as telas 2 a 4 (a fonte e a moldura chegam com o global_vram.pak, o logo e o cursor com a captura
 da tela de título).</p>
+<script src="../../private/launcher/font_fnt.js"></script>
 <script>
 const A='../../private/launcher/';
-const img={}, need=['logo','cursor','copyright','panel9','brackets','font'];
+const img={}, need=['logo','cursor','panel9','brackets'];
 let loaded=0;
 need.forEach(n=>{const i=new Image();i.onload=()=>{if(++loaded===need.length)start()};i.src=A+n+'.png';img[n]=i});
 const cv=document.getElementById('c'),g=cv.getContext('2d');g.imageSmoothingEnabled=false;
 const W=520,H=240;
 
 /* the game's font: BMFont metrics from fonts/pressStart_8.fnt (fetched as text) */
-let glyph={};
-fetch(A+'font.fnt').then(r=>r.text()).then(t=>{t.split('\n').forEach(l=>{if(!l.startsWith('char '))return;
-  const o={};l.replace(/(\w+)=(-?\d+)/g,(_,k,v)=>o[k]=+v);glyph[o.id]=o})}).catch(()=>{});
-
-/* text: the glyph's shape, then the game's look (white, the last row light grey, a dark outline above and inside) */
-const tmp=document.createElement('canvas');tmp.width=8;tmp.height=8;const tg=tmp.getContext('2d',{willReadFrequently:true});
-const shapeCache={};
-function shape(ch){
-  if(shapeCache[ch])return shapeCache[ch];
-  const o=glyph[ch.codePointAt(0)];if(!o)return null;
-  tg.clearRect(0,0,8,8);tg.drawImage(img.font,o.x,o.y,o.width,o.height,0,0,o.width,o.height);
-  const d=tg.getImageData(0,0,8,8).data,m=[];for(let y=0;y<8;y++){m.push([]);for(let x=0;x<8;x++)m[y].push(d[(y*8+x)*4+3]>0)}
-  return shapeCache[ch]={m,w:o.width,h:o.height,adv:o.xadvance,yo:o.yoffset};
-}
-function text(s,x,y,color){                       /* x, y: top-left of the 8x8 cell */
+/* the game's font (fonts/pressStart_8 from data/global_vram.pak) as bits: private/launcher/font_fnt.js, made from the
+ * .fnt and its PNG (a browser cannot read the pixels of a local image) — [w, h, xoffset, yoffset, xadvance, rows] */
+const FONT=window.SK_FONT||{};
+function text(s,x,y,color){                       /* x, y: top-left of the 8x8 cell; the game's look: white, the last
+                                                     row light grey, dark pixels above the strokes */
   const col=color||[255,255,255],dim=color?color.map(v=>Math.round(v*.87)):[223,223,223];
   for(const ch of s){
-    const sh=shape(ch);if(!sh){x+=8;continue}
-    const lit=(r,c)=>r>=0&&c>=0&&r<sh.h&&c<sh.w&&sh.m[r][c];
-    for(let r=-1;r<sh.h;r++)for(let c=-1;c<=sh.w;c++){
-      const px=x+c,py=y+sh.yo+r;
-      if(lit(r,c)){g.fillStyle=`rgb(${(r===sh.h-1?dim:col).join(',')})`;g.fillRect(px,py,1,1)}
-      else if(lit(r+1,c)&&(r<0||!lit(r,c))){g.fillStyle='rgb(32,32,32)';g.fillRect(px,py,1,1)}
+    const o=FONT[ch.codePointAt(0)];if(!o){x+=8;continue}
+    const [w,h,xo,yo,adv,rows]=o,lit=(r,c)=>r>=0&&c>=0&&r<h&&c<w&&(rows[r]>>c&1);
+    for(let r=-1;r<h;r++)for(let c=0;c<w;c++){
+      const px=x+xo+c,py=y+yo+r;
+      if(lit(r,c)){g.fillStyle=`rgb(${(r===h-1?dim:col).join(',')})`;g.fillRect(px,py,1,1)}
+      else if(lit(r+1,c)){g.fillStyle='rgb(32,32,32)';g.fillRect(px,py,1,1)}
     }
-    x+=sh.adv;
+    x+=adv;
   }
 }
-const tw=s=>[...s].reduce((a,ch)=>a+(glyph[ch.codePointAt(0)]?.xadvance||8),0);
+const tw=s=>[...s].reduce((a,ch)=>a+((FONT[ch.codePointAt(0)]||[0,0,0,0,8])[4]),0);
 
 /* the game's window, 9-sliced from the Options window (14-pixel corners) */
 function panel(x,y,w,h){
@@ -101,7 +92,7 @@ function draw(){
   const t=performance.now()-t0;
   g.fillStyle='#000';g.fillRect(0,0,W,H);
   g.drawImage(img.logo,(W-img.logo.width)/2,10);
-  g.drawImage(img.copyright,(W-img.copyright.width)/2,224);
+  text('PROJETO BELMANTE 2026',(W-tw('PROJETO BELMANTE 2026'))/2,224);
   hits=[];
   if(state==='home'||state==='ready'){                /* the title screen's menu: the shovel cursor beside the item */
     const items=menus[state];

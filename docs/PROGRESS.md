@@ -179,3 +179,13 @@ pick (folder / .zip in an Options-style window), copying (a dirt bar, the shovel
 | Home / pick | Copying / ready |
 |---|---|
 | ![](media/mock-launcher-home-pick.jpg) | ![](media/mock-launcher-copy-ready.jpg) |
+
+## 2026-11-29 — the launcher in the game's look, on the tablet
+
+![launcher on the Galaxy Tab S6 Lite (personal build)](media/m5-launcher-tablet.jpg)
+
+`LauncherView` now draws the mock-up's look at the game's pixel size (240 lines, the screen's width) into a small
+bitmap scaled up without smoothing: the logo, the shovel cursor, Options-style windows (9-sliced frame, blue [ ]),
+the game's menu font with its shading, "PROJETO BELMANTE 2026" at the bottom. The art comes from the runtime's cut of
+the player's own title screen (logo), from a personal build's `assets/game/` (packed by `build_apk.sh` from
+`private/launcher`), or from our stand-ins (`SK_PUBLIC=1`: nothing of the game in the APK).

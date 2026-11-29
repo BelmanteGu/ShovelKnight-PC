@@ -49,7 +49,7 @@ public class LauncherActivity extends Activity implements LauncherView.Host {
         view.selected = 0;
         view.progress = -1;
         view.status = status;
-        view.note = have ? "" : "A PASTA DO JOGO (GOG 4.1A) OU UM .ZIP DELA";
+        view.note = have ? "" : "A PASTA DO JOGO OU UM .ZIP DELA";
         view.loadLogo(this);
         view.invalidate();
     }
@@ -67,7 +67,7 @@ public class LauncherActivity extends Activity implements LauncherView.Host {
         switch (item) {
             case PLAY: play(); break;
             case IMPORT: case REIMPORT:
-                menu(new String[] {FOLDER, ZIP, BACK}, "OS ARQUIVOS SAO COPIADOS PARA O APP");
+                menu(new String[] {FOLDER, ZIP, BACK}, "SUA COPIA GOG 4.1A");
                 break;
             case FOLDER:
                 startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_GAME_DIR);
@@ -116,13 +116,13 @@ public class LauncherActivity extends Activity implements LauncherView.Host {
             view.items = new String[] {};
             view.digging = true;
             view.progress = 0;
-            view.status = "CAVANDO OS ARQUIVOS...";
+            view.status = "";
             view.note = "";
             view.invalidate();
             new Thread(() -> {
                 Importer.Progress p = (done, total, name) -> runOnUiThread(() -> {
                     view.progress = total > 0 ? Math.min(1f, (float) done / total) : 0f;
-                    view.note = name.length() > 40 ? "..." + name.substring(name.length() - 37) : name;
+                    view.note = name.length() > 30 ? "..." + name.substring(name.length() - 27) : name;
                 });
                 String err = req == REQ_GAME_DIR ? Importer.fromFolder(this, u, p) : Importer.fromZip(this, u, p);
                 runOnUiThread(() -> { busy = false; home(err == null ? "PRONTO! APERTE JOGAR" : err.toUpperCase()); });
