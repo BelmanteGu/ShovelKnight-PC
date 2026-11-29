@@ -54,7 +54,7 @@ $BT/aapt2 compile --dir $W/res -o $W/compiled/res.zip
 $BT/aapt2 link -o $W/base.apk -I $JAR --manifest android/AndroidManifest.xml --java $W/gen \
   --min-sdk-version 30 --target-sdk-version 34 ${USF_DEBUGGABLE:+--debug-mode} $W/compiled/res.zip
 find android/java $SDL3_SRC/android-project/app/src/main/java/org/libsdl $W/gen -name '*.java' > $W/sources.txt
-$JDK/bin/javac -nowarn --release 17 -classpath $JAR -d $W/classes @$W/sources.txt 2>&1 | grep -v "^Note:" || true
+$JDK/bin/javac -nowarn --release 17 -classpath $JAR -d $W/classes @$W/sources.txt 2> $W/javac.log || { cat $W/javac.log; exit 1; }
 $BT/d8 --release --min-api 30 --lib $JAR --output $W $(find $W/classes -name '*.class')
 cp $W/base.apk $W/unsigned.apk
 .venv/bin/python -I - <<'PY'
@@ -63,6 +63,8 @@ with zipfile.ZipFile("private/android/apk/unsigned.apk", "a", zipfile.ZIP_DEFLAT
     z.write("private/android/apk/classes.dex", "classes.dex")
     for so in sorted(glob.glob("private/android/lib/arm64-v8a/*.so")):
         z.write(so, "lib/arm64-v8a/" + os.path.basename(so))
+    for a in sorted(glob.glob("android/assets/*")):       # the launcher's font (Press Start 2P, OFL)
+        z.write(a, "assets/" + os.path.basename(a))
 PY
 $BT/zipalign -f -P 16 4 $W/unsigned.apk $W/aligned.apk
 KEY=private/android/debug.keystore

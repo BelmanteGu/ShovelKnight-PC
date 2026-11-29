@@ -12,6 +12,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengles2.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <string.h>
 
 #include "hle.h"
@@ -67,6 +68,63 @@ static void wide_screen(CPU *c) {
     guest_thiscall(c, dev, 0x00407560u, 0);
 }
 
+/* The launcher shows the game's own logo, taken from the player's copy: the first time the title screen
+ * (GAMESTATE_MENU_TITLE, state 289) has been up for 90 frames, the bright part of the upper screen is cut out at the
+ * game's own pixel size (the screen height / 240) and kept as <data>/launcher/logo.rgba ("SKLG", w, h, RGBA). */
+static void capture_logo(void) {
+    static uint32_t frames;
+    static int done;
+    if (done) return;
+    if (R32(0x00D3407Cu) != 289u) { frames = 0; return; }
+    if (++frames < 90) return;
+    done = 1;
+    char path[1200];
+    snprintf(path, sizeof path, "%s/launcher/logo.rgba", g_data_dir);
+    FILE *t = fopen(path, "rb");
+    if (t) { fclose(t); return; }
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(sk_window, &w, &h);
+    uint8_t *px = malloc((size_t)w * h * 4);
+    if (!px) return;
+    GLint fbo;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fbo);
+    int x0 = w, y0 = h, x1 = -1, y1 = -1;                      /* rows from the top: GL's row h-1-y */
+    for (int y = 0; y < h * 55 / 100; y++)
+        for (int x = 0; x < w; x++) {
+            const uint8_t *p = px + 4 * ((size_t)(h - 1 - y) * w + x);
+            if (p[0] + p[1] + p[2] > 120) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        }
+    if (x1 > x0 && y1 > y0) {
+        float s = (float)h / 240.0f;
+        int lw = (int)((x1 - x0 + 1) / s), lh = (int)((y1 - y0 + 1) / s);
+        uint8_t *out = malloc((size_t)lw * lh * 4);
+        for (int y = 0; y < lh; y++)
+            for (int x = 0; x < lw; x++) {
+                int sx = x0 + (int)((x + 0.5f) * s), sy = y0 + (int)((y + 0.5f) * s);
+                const uint8_t *p = px + 4 * ((size_t)(h - 1 - sy) * w + sx);
+                uint8_t *q = out + 4 * ((size_t)y * lw + x);
+                q[0] = p[0]; q[1] = p[1]; q[2] = p[2];
+                q[3] = p[0] + p[1] + p[2] > 24 ? 255 : 0;       /* the black around it: transparent */
+            }
+        char dir[1200];
+        snprintf(dir, sizeof dir, "%s/launcher", g_data_dir);
+        mkdir(dir, 0755);
+        FILE *o = fopen(path, "wb");
+        if (o) {
+            uint32_t head[3] = {0x474C4B53u, (uint32_t)lw, (uint32_t)lh};
+            fwrite(head, 4, 3, o);
+            fwrite(out, 4, (size_t)lw * lh, o);
+            fclose(o);
+            fprintf(stderr, "usf: launcher logo %dx%d -> %s\n", lw, lh, path);
+        }
+        free(out);
+    }
+    free(px);
+}
+
 /* SK_SHOT=<frame>:<file.ppm>[,<frame>:<file.ppm>...]: the back buffer of those frames, for docs and tests */
 static void shot(uint32_t frame) {
     const char *spec = getenv("SK_SHOT");
@@ -106,6 +164,7 @@ G(egl_swap_buffers) {
             if (v >= 0x00CAF000u && v <= 0x00CB3ADCu && ((v - 0x00CB0A68u) % 0x1Cu) == 0) fprintf(stderr, "scan %u: heap [%08x] = %08x\n", frame, a, v);
         }
     }
+    capture_logo();
     void touch_draw(void);
     touch_draw();                                               /* the on-screen gamepad over the game (touch.c) */
     shot(frame);

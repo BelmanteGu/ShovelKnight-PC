@@ -148,3 +148,19 @@ With the virtual screen at 520x240 the stage is drawn across the whole 20:9 pict
 level on both sides, the pause menu stays centred. Seen so far: the HUD's black band stays 400 wide (centred, the sky
 shows at its ends); a black strip on the far left at the stage start (to check: the level's left end or a clip).
 Reached with `SK_KEYS` spamming K through the profile select and Return through the intro.
+
+## 2026-11-29 — the launcher (import only)
+
+The app's first screen only puts the player's own files in (nothing of the game ships in the APK):
+- `LauncherActivity` / `LauncherView`: the game's title-screen look drawn on a Canvas (black, the logo or the name in
+  gold, a menu in Press Start 2P — the face of the game's menu font, OFL, `android/assets` — with a pixel shovel as
+  the cursor, grass and dirt along the bottom). Without the files: one item, IMPORTAR ARQUIVOS, with a big shovel
+  digging; then PASTA DO JOGO or .ZIP DO JOGO (system pickers); a bar fills with dirt while copying; then JOGAR.
+  Once the files are in, the app opens straight into the game.
+- `Importer`: copies ShovelKnight.exe, the two FMOD DLLs and data/ from a folder (the game folder or one above it)
+  or a .zip (at its root or under a top folder) into files/game, and checks ShovelKnight.exe's SHA-256: only the GOG
+  4.1a executable matches the recompiled code.
+- The logo comes from the player's copy: the first time the title screen has been up 90 frames the runtime cuts the
+  bright upper part out at the game's pixel size (`hle_gl.c`, `files/launcher/logo.rgba`, 264x113).
+- Saves and the port's settings go in the game's own Options menu (next); `Saves.java` holds the import/export
+  logic for it (the PC's `%APPDATA%\Yacht Club Games\Shovel Knight` files, same format).
