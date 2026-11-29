@@ -189,3 +189,36 @@ bitmap scaled up without smoothing: the logo, the shovel cursor, Options-style w
 the game's menu font with its shading, "PROJETO BELMANTE 2026" at the bottom. The art comes from the runtime's cut of
 the player's own title screen (logo), from a personal build's `assets/game/` (packed by `build_apk.sh` from
 `private/launcher`), or from our stand-ins (`SK_PUBLIC=1`: nothing of the game in the APK).
+
+## Feats (achievements) and Station-Z cloud saves (2026-11-29)
+
+The game has its own achievements, the **feats**: 105 in use (Shovel 45, Plague 20, Specter 20, King 20; 33 more
+slots unused), with no Steam or GOG Galaxy behind them in the GOG 4.1a build. What was found in the executable:
+
+| What | Where |
+|---|---|
+| Unlock (`AchievementDefines.cpp`): sets the flag, shows "FEAT ACCOMPLISHED" when the option is on | `0x470190` (cdecl: index, 0, delay) |
+| Is unlocked | `0x46FFC0`: `[0xCDCC80 + 0x14 + 4*i] != 0` (manager singleton `0xCEEC38` → `0xCDCC80`; `+0x10` = show the toast) |
+| Definitions, 24 bytes each | `0xBCA640`: `+8` icon sheet (`menus/featsIcons*.anb`), `+12` internal name, `+20` campaign (0 Shovel, 1 Plague, 2 Specter, 3 King, 6 unused) |
+| Texts | `loctext/menus.stb`, keys `achievement_name_<i+1>` / `achievement_description_<i+1>` (open `0x405720` + `0x405780`, look up `0x405a30`; keys hashed with lookup3 `0x418ca0`, seed 123456789) |
+| Icons | `menus/featsIcons*.anb` in `data/global_vram.pak`, frames compressed with wfLZ (not exported yet) |
+
+`runtime/src/feats.c` (called from the swap) keeps `conquistas.json` in the Station-Z format: ids
+`<campaign>_<name>` (e.g. `shovel_masterAngler`), titles and descriptions read with the game's own functions from the
+player's copy (in the game's language; markup dropped), `desbloqueada_em` = when the runtime first saw the flag
+(kept in `estado.txt`; a feat never locks again). Folder: Android `files/export`, PC
+`~/Documentos/Stationz/shovel-knight-treasure-trove` (XDG Documents), or `SK_EXPORT_DIR`; `SK_EXPORT=0` off.
+`SK_FEAT_TEST=<i>` calls the game's unlock for feat i after the title (test). Verified on PC: 105 titles read; the
+test unlock showed the game's own toast and wrote the date.
+
+![The game's toast after SK_FEAT_TEST=2](media/feat-toast-master-angler.jpg)
+
+Android: the Station-Z library `br.com.stationz.cloud` (copied unchanged from StationZ `sdk/android/stationz-cloud`,
+as in USFIV-PC) in `android/java/br/com/stationz/cloud`; manifest: the provider queries, `StationCloudInit`,
+`StationCloudGate`, and the meta-data — save = `files:drive_c/Users/player/AppData/Roaming/Yacht Club Games/Shovel
+Knight` with `saveData.bin;session.bin` (render.bin and input.bin stay per device), feats =
+`files:export/conquistas.json`. `LauncherActivity.play()` opens the gate first, then the game. No merge after a
+restore is needed: `estado.txt` is outside the save, so feats are never lost. Publishing (portal): package
+`io.github.belmantegu.shovelknightpc`, "Save na nuvem" on, the APK certificate's SHA-256
+(`apksigner verify --print-certs private/android/shovel-knight-pc.apk`). Not yet checked on a phone (the S23
+disconnected before the install); the icons are the next step.

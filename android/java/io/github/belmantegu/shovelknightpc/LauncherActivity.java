@@ -16,7 +16,8 @@ import android.view.WindowInsetsController;
  * Arrow keys / a gamepad's d-pad and A work as well as touch.
  */
 public class LauncherActivity extends Activity implements LauncherView.Host {
-    private static final int REQ_GAME_DIR = 1, REQ_GAME_ZIP = 2, REQ_SAVE_DIR = 3, REQ_SAVE_ZIP = 4, REQ_EXPORT = 5;
+    private static final int REQ_GAME_DIR = 1, REQ_GAME_ZIP = 2, REQ_SAVE_DIR = 3, REQ_SAVE_ZIP = 4, REQ_EXPORT = 5,
+            REQ_CLOUD = 16;                                   /* the Station-Z cloud gate before the game */
     private static final String PLAY = "JOGAR", IMPORT = "IMPORTAR ARQUIVOS", FOLDER = "PASTA DO JOGO",
             ZIP = ".ZIP DO JOGO", BACK = "VOLTAR", SAVE_IN = "IMPORTAR SAVES", SAVE_OUT = "EXPORTAR SAVES",
             REIMPORT = "TROCAR ARQUIVOS", SAVE_FOLDER = "PASTA DE SAVES", SAVE_ZIP = ".ZIP DE SAVES";
@@ -92,7 +93,20 @@ public class LauncherActivity extends Activity implements LauncherView.Host {
         }
     }
 
+    /** Station-Z cloud saves first (library br.com.stationz.cloud): it answers at once when Station-Z is not
+     *  installed, not logged in or without a plan, and asks the player when the cloud's save differs, before the game
+     *  reads its save. Then the game. The feats need no merge: the runtime never locks one again (feats.c). */
     private void play() {
+        if (busy) return;
+        busy = true;
+        try {
+            startActivityForResult(br.com.stationz.cloud.StationCloudGate.intent(this), REQ_CLOUD);
+        } catch (RuntimeException e) {
+            launchGame();
+        }
+    }
+
+    private void launchGame() {
         startActivity(new Intent(this, GameActivity.class));
         finish();
     }
@@ -108,6 +122,7 @@ public class LauncherActivity extends Activity implements LauncherView.Host {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_CLOUD) { launchGame(); return; }
         immersive();
         if (res != RESULT_OK || data == null || data.getData() == null) { home(""); return; }
         Uri u = data.getData();

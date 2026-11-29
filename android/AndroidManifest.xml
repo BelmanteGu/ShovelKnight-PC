@@ -13,6 +13,13 @@
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Station-Z cloud saves (library br.com.stationz.cloud): Android 11+ only lets the game see Station-Z's
+         provider when it is named here. -->
+    <queries>
+        <provider android:authorities="com.stationz.cloudsaves" />
+        <provider android:authorities="com.stationz.testeoff.cloudsaves" />
+    </queries>
+
     <application
         android:label="Shovel Knight"
         android:appCategory="game"
@@ -23,6 +30,25 @@
         android:extractNativeLibs="true"
         android:theme="@style/Theme.SK">
         <profileable android:shell="true" />
+
+        <!-- Station-Z cloud saves: the library hands the save and the feats to Station-Z, which keeps them for
+             players with a plan. The save: the game's saveData.bin (profiles and feats) and session.bin (Showdown),
+             where the runtime maps %APPDATA% (files/drive_c); render.bin and input.bin stay per device. The feats:
+             conquistas.json written by the runtime (runtime/src/feats.c) in files/export. -->
+        <meta-data android:name="br.com.stationz.cloud.SAVE_DIR"
+            android:value="files:drive_c/Users/player/AppData/Roaming/Yacht Club Games/Shovel Knight" />
+        <meta-data android:name="br.com.stationz.cloud.SAVE_PATHS" android:value="saveData.bin;session.bin" />
+        <meta-data android:name="br.com.stationz.cloud.ACHIEVEMENTS_DIR" android:value="files:export/conquistas.json" />
+        <meta-data android:name="br.com.stationz.cloud.GAME_ACTIVITY" android:value="io.github.belmantegu.shovelknightpc.GameActivity" />
+        <provider
+            android:name="br.com.stationz.cloud.StationCloudInit"
+            android:authorities="io.github.belmantegu.shovelknightpc.stationzcloudinit"
+            android:exported="false" />
+        <activity
+            android:name="br.com.stationz.cloud.StationCloudGate"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name=".LauncherActivity"
             android:exported="true"

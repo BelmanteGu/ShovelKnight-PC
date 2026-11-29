@@ -226,6 +226,8 @@ G(egl_swap_buffers) {
         }
     }
     capture_logo();
+    void feats_frame(CPU *c, uint32_t frame);
+    feats_frame(c, frame);                                      /* feats -> conquistas.json (feats.c) */
     void touch_draw(void);
     touch_draw();                                               /* the on-screen gamepad over the game (touch.c) */
     shot(frame);
