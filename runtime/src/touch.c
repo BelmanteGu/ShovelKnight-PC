@@ -8,7 +8,8 @@
  * The look is the agreed mock-up (docs/mockups/touchpad.html): round white pixel-art buttons drawn on 32x32 grids
  * (a 2-pixel ring + a Lucide icon, tools/touch_icons.py) and scaled with nearest filtering; the d-pad is one ring with
  * the same arrow turned to its four sides.
- * Which controls show depends on the game's state (screen_mode): the pad in play, a skip button in cut-scenes,
+ * The pad shows everywhere, menus and cut-scenes included (the user's choice: the safest). With SK_TOUCH_MENUS=1
+ * the screen decides instead (screen_mode): the pad in play, a skip button in cut-scenes,
  * nothing in menus: a tap walks the game's cursor to the touched item and confirms it (menu_touch.c), a swipe moves
  * it one step, two fingers go back (B).
  * What it does not do: touch on each menu's items, layout editing.
@@ -45,6 +46,7 @@ static const struct {
  * no pad, the screen is touched (gestures for now). Anything else is played: the whole pad. */
 enum { MODE_PLAY, MODE_MENU, MODE_CINEMA };
 static int screen_mode(void) {
+    if (!getenv("SK_TOUCH_MENUS")) return MODE_PLAY;           /* the pad everywhere (the user's choice): menus by pad */
     uint32_t i = R32(0x00D3407Cu);
     if (i >= 0x1C5u) return MODE_PLAY;
     uint32_t e = 0x00CB0988u + 28u * i, cat = R32(e + 0x10), kind = R32(e + 0x14);
