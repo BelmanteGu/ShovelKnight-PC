@@ -101,3 +101,18 @@ stretching, and no wider view (menus, profile select and the story intro checked
 60 s run).
 
 ![21:9 window, profile select](media/m3-uw-2560x1080-profile.jpg)
+
+## 2026-11-29 — M5 (part 1): Android arm64, the title screen on a Galaxy S23
+
+![Galaxy S23, native arm64](media/m5-android-s23-title.jpg)
+
+*Screenshot from the phone (`adb exec-out screencap`): Snapdragon 8 Gen 2, Adreno 740, OpenGL ES 3.2.*
+
+- The lifted game and FMOD compile for arm64 with no failures (125 + 15 + 5 files, NDK r28, 4 jobs).
+- `tools/android/build_native.sh` links `libmain.so` (89 MB: runtime + game + FMOD + address and call-site tables)
+  against SDL3 3.4 and the phone's GLES; `tools/android/build_apk.sh` makes the APK without Gradle (38 MB).
+- `GameActivity` (an `SDLActivity`) passes the game folder (`<external files>/game`) and the data folder.
+  `tools/android/push_game.sh` copies the player's copy there by adb (and opens its permissions: adb's files belong
+  to the shell user, and the app could not read `fmodex.dll` at first). A launcher that imports the copy comes later.
+- It boots like on Linux: FMOD with SDL3's audio (low-latency output), the title screen. No touch controls yet: for
+  now it needs a gamepad.
