@@ -1,0 +1,26 @@
+# Everything derived from the game, keys and local captures stays local. Never commit.
+private/
+.venv/
+__pycache__/
+*.pyc
+
+# Game files, wherever they are dropped.
+*.dll
+*.exe
+*.pdb
+*.ipk
+*.bik
+*.fx
+*.fxo
+*.dds
+*.ckd
+*.keys
+*.apk
+
+# Shovel Knight: the GOG install, the Proton prefix and the game's icon stay local.
+game/
+prefix/
+icon.png
+*.pak
+*.fsb
+*.fev
