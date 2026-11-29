@@ -3,185 +3,261 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shovel Knight Touch Pad</title>
-<!-- Mockup of the Android touch controls for Shovel Knight: a virtual gamepad (d-pad, jump / attack / relic, L/R to
-     switch relics, Start, Select) over the game on a 20:9 phone, in two layouts and two looks, to agree on them before
-     the runtime's touch layer is written. The background is the native build's own frame (docs/media). The pad presses
-     gamepad buttons, so the game's controller bindings decide what each one does; the labels are the defaults.
-     Keys: arrows = d-pad, Z jump, X attack, C relic, Q/E L/R, Enter Start, Tab Select. Touch and mouse work too. -->
+<title>Shovel Knight Touch</title>
+<!-- Mockup of the Android touch layer for Shovel Knight, to agree on it before the runtime's touch code is written:
+     - in game: a virtual gamepad (round white pixel-art buttons drawn from Lucide icons, a d-pad identical on its four
+       sides, 8-way input: a diagonal presses two directions), in the side bars or over an ultrawide picture;
+     - in menus: no pad; a tap on an item moves the game's cursor there and confirms it;
+     - on the name screen: a tap on a letter types it, the Enter key confirms.
+     Every button is drawn on a 32x32 grid (a pixel ring + the icon rasterised without smoothing) and scaled up, so the
+     look is real pixel art. Lucide icons: ISC licence (lucide.dev). The background is the native build's own frame.
+     Keys: arrows / WASD = d-pad, Z jump, X attack, C relic, Q/E L/R, Enter Start, Tab items. -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Montserrat:wght@500;800&display=swap">
 <style>
-:root{--gold:#f8b800;--gold2:#fce08a;--navy:#14162b;--blue:#3cbcfc;--op:.78;--sz:1}
+:root{--op:.85;--sz:1}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:#0b0c16;color:#f3efe2;font:15px/1.4 Montserrat,system-ui,sans-serif}
 body{padding:16px;max-width:1400px;margin:0 auto}
 header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
-header h1{font:16px "Press Start 2P",monospace;margin:0 12px 0 0;color:var(--gold)}
+header h1{font:16px "Press Start 2P",monospace;margin:0 12px 0 0;color:#f8b800}
 .grp{display:flex;gap:4px;align-items:center;background:#171a33;border:1px solid #2c3160;border-radius:10px;padding:4px 8px}
 .grp span{font-size:12px;opacity:.7;margin-right:4px}
 .grp button{background:transparent;color:#f3efe2;border:0;border-radius:7px;padding:6px 10px;font:inherit;cursor:pointer}
 .grp button.on{background:#2a5cc8}
 .grp label{display:flex;gap:6px;align-items:center;font-size:13px}
-input[type=range]{width:90px;accent-color:var(--gold)}
+input[type=range]{width:90px;accent-color:#f8b800}
 #fit{position:relative;width:100%;aspect-ratio:2340/1080;border-radius:28px;overflow:hidden;border:6px solid #000;box-shadow:0 0 0 2px #333;background:#000}
 #stage{position:absolute;left:0;top:0;width:1170px;height:540px;transform-origin:0 0;overflow:hidden;user-select:none;touch-action:none;background:#000}
-/* the game picture: 16:9 centred (pillarbox) or widened to the phone (ultrawide) */
 #game{position:absolute;top:0;height:540px;background:#000 url(../media/m3-title-native.png) center/contain no-repeat;transition:all .35s}
 #stage.side #game{left:105px;width:960px}
 #stage.wide #game{left:0;width:1170px}
-/* in ultrawide the extra columns are new level area: shown hatched, since this frame is 16:9 */
 #extra{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .35s}
-#stage.wide #extra{opacity:1}
-#extra i{position:absolute;top:0;bottom:0;width:105px;
-  background:repeating-linear-gradient(135deg,rgba(60,188,252,.10) 0 10px,rgba(60,188,252,.03) 10px 20px);
-  border:1px dashed rgba(60,188,252,.35)}
+#stage.wide.play #extra{opacity:1}
+#extra i{position:absolute;top:0;bottom:0;width:105px;background:repeating-linear-gradient(135deg,rgba(60,188,252,.10) 0 10px,rgba(60,188,252,.03) 10px 20px);border:1px dashed rgba(60,188,252,.35)}
 #extra i:first-child{left:0}#extra i:last-child{right:0}
-#extra b{position:absolute;top:50%;transform:translateY(-50%) rotate(-90deg);font:8px "Press Start 2P";color:rgba(60,188,252,.7);white-space:nowrap}
-#extra i:first-child b{left:-22px}#extra i:last-child b{right:-22px}
-/* the pad */
-#pad{position:absolute;inset:0;opacity:var(--op);transition:opacity .2s}
-.ctl{position:absolute;transform:scale(var(--sz));cursor:pointer}
-.l{transform-origin:0 100%}.r{transform-origin:100% 100%}.t{transform-origin:50% 0}
-/* ---- PIXEL look: chunky NES-style plates with stepped corners, gold trim ---- */
-.px .btn,.px .dir,.px .pill,.px .sh{
-  background:var(--navy);color:var(--gold);
-  box-shadow:0 -4px 0 0 var(--navy),0 4px 0 0 var(--navy),-4px 0 0 0 var(--navy),4px 0 0 0 var(--navy),
-             0 -8px 0 0 var(--gold),0 8px 0 0 var(--gold),-8px 0 0 0 var(--gold),8px 0 0 0 var(--gold),
-             -4px -4px 0 0 var(--gold),4px -4px 0 0 var(--gold),-4px 4px 0 0 var(--gold),4px 4px 0 0 var(--gold)}
-.px .btn.on,.px .dir.on,.px .pill.on,.px .sh.on{background:var(--gold);color:var(--navy)}
-/* ---- CLEAN look: round, translucent, thin rings (modern mobile) ---- */
-.cl .btn,.cl .dir,.cl .pill,.cl .sh{background:rgba(20,22,43,.45);color:#fff;border:2px solid rgba(255,255,255,.55);backdrop-filter:blur(2px)}
-.cl .btn{border-radius:50%}.cl .pill,.cl .sh{border-radius:999px}
-.cl .dir{border-radius:10px}
-.cl .btn.on,.cl .dir.on,.cl .pill.on,.cl .sh.on{background:rgba(248,184,0,.85);color:#14162b;border-color:var(--gold)}
-/* d-pad: a cross of four arms around a hub */
-#dpad{width:180px;height:180px}
-#dpad .dir{position:absolute;width:60px;height:60px;display:grid;place-items:center}
-#dpad .u{left:60px;top:0}#dpad .d{left:60px;top:120px}#dpad .lt{left:0;top:60px}#dpad .rt{left:120px;top:60px}
-#dpad .hub{position:absolute;left:60px;top:60px;width:60px;height:60px}
-.px #dpad .hub{background:var(--navy)}
-.cl #dpad .hub{background:rgba(20,22,43,.45);border-top:2px solid rgba(255,255,255,.2)}
-.arrow{width:0;height:0;border:11px solid transparent}
-.u .arrow{border-bottom:14px solid currentColor;margin-top:-12px}.d .arrow{border-top:14px solid currentColor;margin-top:12px}
-.lt .arrow{border-right:14px solid currentColor;margin-left:-12px}.rt .arrow{border-left:14px solid currentColor;margin-left:12px}
-/* face buttons */
-.btn{position:absolute;display:grid;place-items:center;text-align:center}
-.btn svg{width:46%;height:46%;shape-rendering:crispEdges}
-.btn em{position:absolute;bottom:-26px;left:50%;transform:translateX(-50%);font:7px "Press Start 2P";color:#fff;
-  text-shadow:0 1px 0 #000,0 0 3px #000;white-space:nowrap;font-style:normal;opacity:.9}
-.btn .k{position:absolute;top:4px;right:6px;font:8px "Press Start 2P";opacity:.75}
-#face{width:250px;height:230px}
-#bJump{width:96px;height:96px;right:0;bottom:10px}
-#bAtk{width:86px;height:86px;right:118px;bottom:0}
-#bRel{width:66px;height:66px;right:128px;bottom:122px}
-/* shoulders and system buttons */
-.sh{position:absolute;width:96px;height:40px;display:grid;place-items:center;font:9px "Press Start 2P"}
-.pill{position:absolute;height:30px;padding:0 12px;display:grid;place-items:center;font:8px "Press Start 2P"}
-/* layout: side (game 16:9, controls in the bars: one column each side) or wide (game fills, controls over it) */
-#stage.side #dpadW{left:0;bottom:26px;width:105px;display:grid;place-items:center}
-#stage.side #dpad{transform:scale(.56);margin:-40px}
-#stage.side #faceW{right:0;bottom:30px;width:105px}
-#stage.side #face{width:105px;height:330px}
-#stage.side #bJump{width:84px;height:84px;right:10px;bottom:0}
-#stage.side #bAtk{width:78px;height:78px;right:13px;bottom:118px}
-#stage.side #bRel{width:60px;height:60px;right:22px;bottom:230px}
-#stage.side .btn em{bottom:-17px;font-size:6px}
-#stage.side #shL{left:8px;width:89px}#stage.side #shR{right:8px;width:89px}
-#stage.side #select{right:auto;left:14px;top:78px;margin:0;width:77px}
-#stage.side #start{left:auto;right:14px;top:78px;margin:0;width:77px}
-#stage.wide #dpadW{left:40px;bottom:46px}
-#stage.wide #faceW{right:40px;bottom:40px}
-#shL{left:20px;top:22px}#shR{right:20px;top:22px}
-#start{left:50%;top:14px;margin-left:8px}#select{right:50%;top:14px;margin-right:8px}
-#stage.left #dpadW{left:auto;right:40px}#stage.left #faceW{right:auto;left:40px}
-#stage.left.side #dpadW{right:0}#stage.left.side #faceW{left:0}
-#stage.left #face{transform:scaleX(-1) scale(var(--sz))}#stage.left #face .btn>*{transform:scaleX(-1)}
+/* pixel canvases: drawn small, shown big */
+canvas.px{image-rendering:pixelated;image-rendering:crisp-edges;display:block;width:100%;height:100%}
+/* the pad (in game only) */
+#pad{position:absolute;inset:0;opacity:var(--op);transition:opacity .25s}
+#stage:not(.play) #pad{opacity:0;pointer-events:none}
+.ctl{position:absolute;cursor:pointer;transform:scale(var(--sz))}
+.ctl em{position:absolute;left:50%;transform:translateX(-50%);bottom:-15px;font:6px "Press Start 2P";color:#fff;font-style:normal;
+  text-shadow:0 1px 0 #000,0 0 3px #000;white-space:nowrap;opacity:.85}
+#dpad{width:200px;height:200px;left:34px;bottom:30px;transform-origin:0 100%}
+#bJump{width:104px;height:104px;right:30px;bottom:30px;transform-origin:100% 100%}
+#bAtk{width:92px;height:92px;right:150px;bottom:24px;transform-origin:100% 100%}
+#bRel{width:72px;height:72px;right:138px;bottom:142px;transform-origin:100% 100%}
+#bL{width:64px;height:64px;left:28px;top:18px;transform-origin:0 0}
+#bR{width:64px;height:64px;right:28px;top:18px;transform-origin:100% 0}
+#bItems{width:56px;height:56px;left:112px;top:22px;transform-origin:0 0}
+#bPause{width:56px;height:56px;right:112px;top:22px;transform-origin:100% 0}
+/* side bars: one column a side (the bars are 105 px of this 1170 px phone) */
+#stage.side #dpad{width:100px;height:100px;left:2px;bottom:40px}
+#stage.side #bJump{width:84px;height:84px;right:10px;bottom:30px}
+#stage.side #bAtk{width:76px;height:76px;right:14px;bottom:140px}
+#stage.side #bRel{width:62px;height:62px;right:21px;bottom:244px}
+#stage.side #bL{left:20px;top:16px}#stage.side #bR{right:20px;top:16px}
+#stage.side #bItems{left:24px;top:110px}#stage.side #bPause{right:24px;top:110px}
+#stage.left #dpad{left:auto;right:34px;transform-origin:100% 100%}
+#stage.left #bJump{right:auto;left:30px;transform-origin:0 100%}#stage.left #bAtk{right:auto;left:150px;transform-origin:0 100%}
+#stage.left #bRel{right:auto;left:138px;transform-origin:0 100%}
+#stage.left.side #dpad{right:2px}#stage.left.side #bJump{left:10px}#stage.left.side #bAtk{left:14px}#stage.left.side #bRel{left:21px}
+/* menus: tap targets over the game's own items (shown faintly here) */
+#menu{position:absolute;inset:0;display:none}
+#stage.menu #menu{display:block}
+#menu .item{position:absolute;height:28px;border-radius:4px;cursor:pointer}
+#menu .item:hover{outline:2px dashed rgba(255,255,255,.35)}
+#cursor{position:absolute;width:44px;height:20px;transition:top .12s;pointer-events:none;background:#000}
+#tapdot{position:absolute;width:40px;height:40px;margin:-20px;border-radius:50%;border:3px solid #fff;opacity:0;pointer-events:none}
+#tapdot.go{animation:tap .45s ease-out}
+@keyframes tap{from{opacity:.9;transform:scale(.4)}to{opacity:0;transform:scale(1.4)}}
+/* name screen (a stand-in: the real one is the game's own picture) */
+#name{position:absolute;top:0;height:540px;background:#000;display:none;font:18px "Press Start 2P";color:#fff}
+#stage.side #name{left:105px;width:960px}#stage.wide #name{left:0;width:1170px}
+#stage.named #name{display:block}
+#name h2{margin:44px 0 18px;text-align:center;font-size:16px;color:#f8b800}
+#field{margin:0 auto 26px;width:420px;border-bottom:4px solid #fff;padding:6px 0;text-align:center;min-height:38px;letter-spacing:6px}
+#field::after{content:"_";animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+#grid{display:grid;grid-template-columns:repeat(13,44px);gap:8px 6px;justify-content:center}
+#grid b{height:40px;display:grid;place-items:center;cursor:pointer;font-weight:normal}
+#grid b:active{background:#fff;color:#000}
+#keys{display:flex;justify-content:center;gap:28px;margin-top:24px}
+#keys div{width:64px;height:64px;cursor:pointer}
+#note{position:absolute;left:0;right:0;bottom:10px;text-align:center;font:9px "Press Start 2P";color:#7a86c8}
 #notes{margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
 #notes div{background:#151830;border:1px solid #2c3160;border-radius:12px;padding:12px 14px;font-size:14px}
-#notes h3{margin:0 0 6px;font:10px "Press Start 2P";color:var(--gold)}
+#notes h3{margin:0 0 6px;font:10px "Press Start 2P";color:#f8b800}
 #notes ul{margin:0;padding-left:18px}
 </style>
 </head>
 <body>
 <header>
-  <h1>Touch Pad</h1>
+  <h1>Touch</h1>
+  <div class="grp"><span>Tela</span><button data-k="screen" data-v="play" class="on">Jogo</button><button data-k="screen" data-v="menu">Menu</button><button data-k="screen" data-v="named">Nome</button></div>
   <div class="grp"><span>Layout</span><button data-k="layout" data-v="side" class="on">Barras laterais</button><button data-k="layout" data-v="wide">Ultrawide</button></div>
-  <div class="grp"><span>Visual</span><button data-k="look" data-v="px" class="on">Pixel 8-bit</button><button data-k="look" data-v="cl">Limpo</button></div>
   <div class="grp"><label>Tamanho <input id="sz" type="range" min="70" max="130" value="100"></label></div>
-  <div class="grp"><label>Opacidade <input id="op" type="range" min="20" max="100" value="78"></label></div>
+  <div class="grp"><label>Opacidade <input id="op" type="range" min="20" max="100" value="85"></label></div>
   <div class="grp"><label><input id="lefty" type="checkbox"> Canhoto</label></div>
 </header>
 
-<div id="fit"><div id="stage" class="side">
+<div id="fit"><div id="stage" class="side play">
   <div id="game"></div>
-  <div id="extra"><i><b>+ FASE</b></i><i><b>+ FASE</b></i></div>
-  <div id="pad" class="px">
-    <div class="sh ctl t" id="shL" data-b="L">L</div>
-    <div class="sh ctl t" id="shR" data-b="R">R</div>
-    <div class="pill ctl t" id="select" data-b="Select">ITENS</div>
-    <div class="pill ctl t" id="start" data-b="Start">PAUSA</div>
-    <div class="ctl l" id="dpadW"><div id="dpad">
-      <div class="dir u" data-b="Up"><span class="arrow"></span></div>
-      <div class="dir lt" data-b="Left"><span class="arrow"></span></div>
-      <div class="hub"></div>
-      <div class="dir rt" data-b="Right"><span class="arrow"></span></div>
-      <div class="dir d" data-b="Down"><span class="arrow"></span></div>
-    </div></div>
-    <div class="ctl r" id="faceW"><div id="face">
-      <!-- relic: a flask -->
-      <div class="btn" id="bRel" data-b="Y"><span class="k">Y</span>
-        <svg viewBox="0 0 8 8"><path fill="currentColor" d="M3 0h2v1H3zM3 1h2v2H3zM2 3h4v1H2zM1 4h6v3H1zM2 7h4v1H2z"/></svg><em>RELIQUIA</em></div>
-      <!-- attack: the shovel -->
-      <div class="btn" id="bAtk" data-b="X"><span class="k">X</span>
-        <svg viewBox="0 0 8 8"><path fill="currentColor" d="M6 0h2v2H6zM5 1h1v1H5zM4 2h2v1H4zM3 3h2v1H3zM2 4h2v1H2zM0 5h3v1H0zM0 6h2v2H0z"/></svg><em>ATACAR</em></div>
-      <!-- jump: an up arrow -->
-      <div class="btn" id="bJump" data-b="A"><span class="k">A</span>
-        <svg viewBox="0 0 8 8"><path fill="currentColor" d="M3 0h2v1H3zM2 1h4v1H2zM1 2h6v1H1zM0 3h8v1H0zM3 4h2v4H3z"/></svg><em>PULAR</em></div>
-    </div></div>
+  <div id="extra"><i></i><i></i></div>
+  <div id="menu"><canvas id="cursor" class="px" width="11" height="5"></canvas></div>
+  <div id="name">
+    <h2>NOME DO ARQUIVO</h2>
+    <div id="field"></div>
+    <div id="grid"></div>
+    <div id="keys"><div id="kDel" title="Apagar"></div><div id="kEnter" title="Confirmar"></div></div>
+    <div id="note">SIMULACAO: NO JOGO E A PROPRIA TELA DE NOME</div>
+  </div>
+  <div id="tapdot"></div>
+  <div id="pad">
+    <div class="ctl" id="dpad"></div>
+    <div class="ctl" id="bL" data-b="L"><em>RELIQ -</em></div>
+    <div class="ctl" id="bR" data-b="R"><em>RELIQ +</em></div>
+    <div class="ctl" id="bItems" data-b="Select"><em>ITENS</em></div>
+    <div class="ctl" id="bPause" data-b="Start"><em>PAUSA</em></div>
+    <div class="ctl" id="bRel" data-b="Y"><em>RELIQUIA</em></div>
+    <div class="ctl" id="bAtk" data-b="X"><em>ATACAR</em></div>
+    <div class="ctl" id="bJump" data-b="A"><em>PULAR</em></div>
   </div>
 </div></div>
 
 <section id="notes">
-  <div><h3>O que cada botão faz</h3><ul>
-    <li><b>Direcional</b>: andar, subir escada; <b>baixo no ar</b> = ataque de pá para baixo.</li>
-    <li><b>A Pular</b> (o maior, onde o polegar descansa), <b>X Atacar</b> ao lado, <b>Y Relíquia</b> acima.</li>
-    <li><b>L / R</b> trocam de relíquia; <b>Itens</b> abre o inventário; <b>Pausa</b> sempre visível.</li>
-    <li>O pad aperta botões de <b>controle</b>: vale o mapeamento do próprio jogo.</li>
+  <div><h3>Jogo</h3><ul>
+    <li>O pad só aparece <b>durante a fase</b>; em menus, pausa e diálogos ele some e o toque vai direto no menu.</li>
+    <li>Botões redondos brancos em pixel art, ícones Lucide: <b>pá</b> atacar, <b>seta</b> pular, <b>frasco</b> relíquia, <b>mochila</b> itens, <b>pausa</b>, <b>« »</b> trocar relíquia.</li>
+    <li>Direcional igual nos 4 lados (uma seta desenhada uma vez e girada), com <b>8 direções</b>: na diagonal aperta as duas (ex.: baixo + lado para seguir andando no golpe de pá).</li>
   </ul></div>
-  <div><h3>Barras laterais</h3><ul>
-    <li>O jogo fica em 16:9 no meio; num celular 20:9 sobram duas barras pretas.</li>
-    <li>Os controles moram nas barras: <b>não cobrem nada da fase</b>.</li>
-    <li>Funciona com qualquer fase, sem mexer na câmera do jogo.</li>
+  <div><h3>Menus</h3><ul>
+    <li>Tocar num item leva o cursor do jogo até ele e confirma (um toque).</li>
+    <li>Voltar: botão Voltar do Android (ou um toque fora dos itens, a decidir).</li>
+    <li>Para isso o runtime precisa saber onde está cada item: vem da leitura dos menus do próprio jogo.</li>
   </ul></div>
-  <div><h3>Ultrawide</h3><ul>
-    <li>A imagem ocupa a tela toda: as colunas listradas mostram <b>área extra da fase</b>.</li>
-    <li>Exige alargar a resolução interna (400×240) e a câmera; as telas do jogo são presas, então nas bordas de cada
-      sala pode aparecer a sala vizinha. Precisa de estudo antes de prometer.</li>
-    <li>Os controles ficam sobre a imagem, com a opacidade ajustável.</li>
+  <div><h3>Nome</h3><ul>
+    <li>Tocar numa letra digita a letra; o botão <b>Enter</b> confirma e continua; <b>Apagar</b> volta uma letra.</li>
+    <li>Com teclado físico ou o teclado do Android, digitar também funciona.</li>
   </ul></div>
 </section>
 
 <script>
-const stage=document.getElementById('stage'),pad=document.getElementById('pad'),fit=document.getElementById('fit');
-function rescale(){stage.style.transform='scale('+fit.clientWidth/1170+')'}
-addEventListener('resize',rescale);rescale();
+/* Lucide icon shapes (lucide-static 0.460.0, ISC) */
+const ICON={
+  shovel:'<path d="M2 22v-5l5-5 5 5-5 5z"/><path d="M9.5 14.5 16 8"/><path d="m17 2 5 5-.5.5a3.53 3.53 0 0 1-5 0s0 0 0 0a3.53 3.53 0 0 1 0-5L17 2"/>',
+  jump:'<path d="M9 18v-6H5l7-7 7 7h-4v6H9z"/>',
+  flask:'<path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/>',
+  pause:'<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
+  backpack:'<path d="M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M8 10h8"/><path d="M8 18h8"/><path d="M8 22v-6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v6"/><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>',
+  chevl:'<path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/>',
+  chevr:'<path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/>',
+  up:'<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  enter:'<polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/>',
+  del:'<path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/>',
+};
+/* an icon rasterised on an n x n grid, hard-edged (alpha threshold): a list of lit pixels */
+function iconPixels(name,n,rot){
+  return new Promise(ok=>{
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'+ICON[name]+'</svg>';
+    const img=new Image();
+    img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');
+      g.translate(n/2,n/2);g.rotate((rot||0)*Math.PI/2);g.drawImage(img,-n/2,-n/2,n,n);
+      const d=g.getImageData(0,0,n,n).data,px=[];for(let i=0;i<n*n;i++)if(d[i*4+3]>110)px.push([i%n,(i/n)|0]);ok(px)};
+    img.src='data:image/svg+xml,'+encodeURIComponent(svg);
+  });
+}
+/* a pixel disc: white ring 2 px wide, dark translucent inside (filled white when pressed) */
+function disc(g,n,ox,oy,on){const r=n/2-.5,cx=(n-1)/2;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const d=Math.hypot(x-cx,y-cx);
+    if(d<=r&&d>r-2.2){g.fillStyle='#fff';g.fillRect(ox+x,oy+y,1,1)}
+    else if(d<=r-2.2){g.fillStyle=on?'#fff':'rgba(10,12,30,.55)';g.fillRect(ox+x,oy+y,1,1)}}}
+/* a round pixel button: ring, icon in the middle; pressed = filled white with the icon cut out */
+async function button(el,name,n=32,iconN=16){
+  const px=await iconPixels(name,iconN),off=(n-iconN)>>1,draw=(on)=>{
+    const c=document.createElement('canvas');c.width=c.height=n;c.className='px';const g=c.getContext('2d');
+    disc(g,n,0,0,on);g.fillStyle=on?'#0b0c16':'#fff';px.forEach(([x,y])=>g.fillRect(x+off,y+off,1,1));return c};
+  const a=draw(false),b=draw(true);b.style.display='none';el.prepend(b);el.prepend(a);
+  el.setOn=on=>{a.style.display=on?'none':'block';b.style.display=on?'block':'none'};
+}
+/* the d-pad: one ring, four identical arrows (the same icon turned), lit arrows for the pressed directions */
+async function dpad(el){
+  const n=48,arrow=await Promise.all([0,1,2,3].map(r=>iconPixels('up',10,r)));
+  const pos=[[19,4],[34,19],[19,34],[4,19]];           /* up, right, down, left: same distance from the centre */
+  const c=document.createElement('canvas');c.width=c.height=n;c.className='px';el.appendChild(c);
+  const g=c.getContext('2d');
+  el.draw=(dirs)=>{g.clearRect(0,0,n,n);disc(g,n,0,0,false);
+    for(let k=0;k<4;k++){const [ox,oy]=pos[k],on=dirs[k];
+      if(on){g.fillStyle='#fff';for(let y=-1;y<11;y++)for(let x=-1;x<11;x++)if(Math.hypot(x-4.5,y-4.5)<=6.2)g.fillRect(ox+x,oy+y,1,1)}
+      g.fillStyle=on?'#0b0c16':'#fff';arrow[k].forEach(([x,y])=>g.fillRect(ox+x,oy+y,1,1))}
+    g.fillStyle='#fff';g.fillRect(22,22,4,4);};
+  el.draw([0,0,0,0]);
+}
+
+const stage=document.getElementById('stage'),fit=document.getElementById('fit');
+const rescale=()=>stage.style.transform='scale('+fit.clientWidth/1170+')';addEventListener('resize',rescale);rescale();
 document.querySelectorAll('.grp button').forEach(b=>b.onclick=()=>{
   b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
-  if(b.dataset.k==='layout'){stage.classList.remove('side','wide');stage.classList.add(b.dataset.v)}
-  else pad.className=b.dataset.v;
-});
+  const set=b.dataset.k==='layout'?['side','wide']:['play','menu','named'];
+  stage.classList.remove(...set);stage.classList.add(b.dataset.v);placeMenu()});
 const root=document.documentElement;
 document.getElementById('sz').oninput=e=>root.style.setProperty('--sz',e.target.value/100);
 document.getElementById('op').oninput=e=>root.style.setProperty('--op',e.target.value/100);
 document.getElementById('lefty').onchange=e=>stage.classList.toggle('left',e.target.checked);
-/* pressing: pointer (touch / mouse) on any control, keyboard by name */
-function set(name,on){document.querySelectorAll('[data-b="'+name+'"]').forEach(el=>el.classList.toggle('on',on))}
-pad.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-b]');if(!el)return;el.setPointerCapture(e.pointerId);set(el.dataset.b,true);
-  const up=()=>{set(el.dataset.b,false);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up)};
+
+/* buttons */
+const B={bJump:'jump',bAtk:'shovel',bRel:'flask',bL:'chevl',bR:'chevr',bItems:'backpack',bPause:'pause'};
+Object.entries(B).forEach(([id,ic])=>button(document.getElementById(id),ic));
+const dp=document.getElementById('dpad');dpad(dp);
+function setBtn(name,on){document.querySelectorAll('[data-b="'+name+'"]').forEach(el=>el.setOn&&el.setOn(on))}
+const pad=document.getElementById('pad');
+pad.addEventListener('pointerdown',e=>{
+  if(e.target.closest('#dpad'))return dpadTouch(e);
+  const el=e.target.closest('[data-b]');if(!el)return;el.setPointerCapture(e.pointerId);setBtn(el.dataset.b,true);
+  const up=()=>{setBtn(el.dataset.b,false);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up)};
   el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)});
-const keys={ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right',z:'A',x:'X',c:'Y',q:'L',e:'R',Enter:'Start',Tab:'Select'};
-addEventListener('keydown',e=>{const b=keys[e.key];if(b){set(b,true);e.preventDefault()}});
-addEventListener('keyup',e=>{const b=keys[e.key];if(b)set(b,false)});
+/* 8 directions: the angle picks one of 8 sectors; a diagonal lights both of its arrows (up, right, down, left) */
+function dpadFrom(e){const r=dp.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
+  if(Math.hypot(x,y)<r.width*.12)return[0,0,0,0];
+  const s=Math.round(Math.atan2(y,x)/(Math.PI/4));
+  const m={0:[0,1,0,0],1:[0,1,1,0],2:[0,0,1,0],3:[0,0,1,1],4:[0,0,0,1],'-4':[0,0,0,1],'-3':[1,0,0,1],'-2':[1,0,0,0],'-1':[1,1,0,0]};
+  return m[s]}
+function dpadTouch(e){dp.setPointerCapture(e.pointerId);const mv=ev=>dp.draw(dpadFrom(ev));mv(e);
+  const up=()=>{dp.draw([0,0,0,0]);dp.removeEventListener('pointermove',mv);dp.removeEventListener('pointerup',up)};
+  dp.addEventListener('pointermove',mv);dp.addEventListener('pointerup',up)}
+const held=new Set();
+const keymap={ArrowUp:0,w:0,ArrowRight:1,d:1,ArrowDown:2,s:2,ArrowLeft:3,a:3};
+const btnmap={z:'A',x:'X',c:'Y',q:'L',e:'R',Enter:'Start',Tab:'Select'};
+addEventListener('keydown',e=>{if(stage.classList.contains('named'))return;
+  if(e.key in keymap){held.add(keymap[e.key]);dp.draw&&dp.draw([0,1,2,3].map(i=>held.has(i)?1:0));e.preventDefault()}
+  else if(btnmap[e.key]){setBtn(btnmap[e.key],true);e.preventDefault()}});
+addEventListener('keyup',e=>{if(e.key in keymap){held.delete(keymap[e.key]);dp.draw&&dp.draw([0,1,2,3].map(i=>held.has(i)?1:0))}
+  else if(btnmap[e.key])setBtn(btnmap[e.key],false)});
+
+/* menu: the title screen's items (from the native frame: rows of 31.5 px at 960x540); tap = cursor there + confirm */
+const menu=document.getElementById('menu'),cur=document.getElementById('cursor'),tapdot=document.getElementById('tapdot');
+['START GAME','SHOWDOWN','FEATS','OPTIONS','EXIT'].forEach((t,i)=>{const d=document.createElement('div');d.className='item';d.title=t;d.dataset.i=i;menu.appendChild(d)});
+{const g=cur.getContext('2d');g.fillStyle='#3cbcfc';[[0,2],[1,1],[1,3],[2,2],[3,2],[4,2],[5,2],[6,2],[7,1],[7,2],[7,3],[8,0],[8,1],[8,2],[8,3],[8,4],[9,1],[9,2],[9,3],[10,2]].forEach(([x,y])=>g.fillRect(x,y,1,1))}
+let sel=0;
+function placeMenu(){const gx=105;
+  menu.querySelectorAll('.item').forEach((d,i)=>{d.style.left=(gx+382)+'px';d.style.top=(300+i*31.5)+'px';d.style.width='210px'});
+  cur.style.left=(gx+284)+'px';cur.style.top=(305+sel*31.5)+'px'}
+placeMenu();
+menu.addEventListener('pointerdown',e=>{const d=e.target.closest('.item');const r=stage.getBoundingClientRect(),k=1170/r.width;
+  tapdot.style.left=(e.clientX-r.left)*k+'px';tapdot.style.top=(e.clientY-r.top)*k+'px';tapdot.classList.remove('go');void tapdot.offsetWidth;tapdot.classList.add('go');
+  if(d){sel=+d.dataset.i;placeMenu()}});
+
+/* name screen: tap a letter to type it, Enter to confirm, Delete to go back */
+const field=document.getElementById('field'),grid=document.getElementById('grid');
+'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.!?-'.split('').forEach(ch=>{
+  const b=document.createElement('b');b.textContent=ch;b.onpointerdown=()=>type(ch);grid.appendChild(b)});
+function type(ch){if(field.textContent.length<8)field.textContent+=ch}
+const kDel=document.getElementById('kDel'),kEnter=document.getElementById('kEnter');
+button(kDel,'del');button(kEnter,'enter');
+kDel.onpointerdown=()=>{kDel.setOn&&kDel.setOn(true);field.textContent=field.textContent.slice(0,-1)};kDel.onpointerup=()=>kDel.setOn(false);
+kEnter.onpointerdown=()=>{kEnter.setOn&&kEnter.setOn(true);field.style.color='#f8b800'};kEnter.onpointerup=()=>{kEnter.setOn(false);setTimeout(()=>field.style.color='',400)};
+addEventListener('keydown',e=>{if(!stage.classList.contains('named'))return;
+  if(e.key.length===1)type(e.key);else if(e.key==='Backspace')kDel.onpointerdown();else if(e.key==='Enter')kEnter.onpointerdown()});
 </script>
 </body>
 </html>

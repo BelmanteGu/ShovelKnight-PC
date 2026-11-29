@@ -81,14 +81,14 @@ loader applies its relocations.
   now exits without running them (`USF_RUN_ATEXIT=1` to run them).
 - `play-native.sh` starts the native build (the desktop entry points to it now).
 
-## 2026-11-28 — touch pad mock-up (Android)
+## 2026-11-28 — touch mock-up (Android), second round
 
-[docs/mockups/touchpad.html](mockups/touchpad.html): a virtual gamepad over the game on a 20:9 phone, to choose the
-look before the runtime's touch layer is written. Two layouts (game 16:9 with the controls in the side bars, or
-ultrawide with the controls over the picture), two looks (8-bit pixel plates in the game's gold, or clean translucent
-rings), size, opacity, left-handed. The pad presses gamepad buttons (A jump, X attack, Y relic, L/R, Start, Select),
-so the game's own bindings apply.
+[docs/mockups/touchpad.html](mockups/touchpad.html), after the user's choices: the virtual gamepad appears **only in
+game**; menus are touched directly (a tap moves the game's cursor to the item and confirms); on the name screen a tap
+types the letter and Enter confirms. Buttons are round, white, pixel art: each one is drawn on a 32x32 grid (a pixel
+ring + a Lucide icon rasterised without smoothing) and scaled up. The d-pad is one ring with the same arrow turned to
+its four sides; its input is 8-way (a diagonal presses two directions, e.g. down + side during the shovel drop).
 
-| Side bars, pixel look | Ultrawide, clean look |
-|---|---|
-| ![side](media/mock-touch-side-pixel.jpg) | ![wide](media/mock-touch-wide-clean.jpg) |
+| In game, side bars | In game, ultrawide | Name screen (stand-in) |
+|---|---|---|
+| ![](media/mock-touch2-side_play.jpg) | ![](media/mock-touch2-wide_play.jpg) | ![](media/mock-touch2-side_named.jpg) |
