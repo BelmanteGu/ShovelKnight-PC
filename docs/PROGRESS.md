@@ -220,5 +220,5 @@ Knight` with `saveData.bin;session.bin` (render.bin and input.bin stay per devic
 `files:export/conquistas.json`. `LauncherActivity.play()` opens the gate first, then the game. No merge after a
 restore is needed: `estado.txt` is outside the save, so feats are never lost. Publishing (portal): package
 `io.github.belmantegu.shovelknightpc`, "Save na nuvem" on, the APK certificate's SHA-256
-(`apksigner verify --print-certs private/android/shovel-knight-pc.apk`). Not yet checked on a phone (the S23
+(`apksigner verify --print-certs private/android/shovel-knight-pc.apk`; today's build, signed with the debug key: `179513925707ce4ce3cffc91183342b4e61934e3f01b4294f6c1d9476c929401`). Not yet checked on a phone (the S23
 disconnected before the install); the icons are the next step.
