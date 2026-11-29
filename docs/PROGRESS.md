@@ -129,3 +129,13 @@ in the agreed look: round white pixel-art buttons (32x32 grids: a ring + a Lucid
 `tools/touch_icons.py` → `runtime/src/touch_icons.h`, nearest filtering), the d-pad's arrow turned to its four sides.
 The game's GL state is saved and put back around it. On Android it is always on (`SK_NO_TOUCH` to hide); on the PC
 `SK_TOUCH=1` turns it on with the mouse as a finger. Still to do: hide it in menus, tap menu items, the name screen.
+
+## 2026-11-29 — tablet, clean borders, adaptive icon
+
+![Galaxy Tab S6 Lite (Adreno 618), the first stage with the touch controls](media/m5-tablet-plains.jpg)
+
+- Installed on a Galaxy Tab S6 Lite (SM-P613, Adreno 618, Android 14): a 5:3 screen, the game's own shape.
+- The back buffer is cleared whole after every swap (`hle_gl.c`): the game clears only its viewport, so the borders
+  kept old frames and the touch buttons smeared there. Borders are black now.
+- The APK icon is an adaptive icon that fills the launcher's shape: the art inside the GOG medallion's ring, its edge
+  stretched to the square, on black (`tools/android/build_apk.sh`).

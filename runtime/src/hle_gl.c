@@ -84,6 +84,21 @@ G(egl_swap_buffers) {
         t0 = t;
     }
     SDL_GL_SwapWindow(sk_window);
+    /* the new back buffer is undefined outside what the game draws (it clears only its own viewport): cleared whole,
+     * or the borders keep old frames (the touch buttons smeared on a tablet) */
+    GLint fbo, vp[4];
+    GLboolean sc = glIsEnabled(GL_SCISSOR_TEST);
+    GLfloat cc[4];
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
+    glGetIntegerv(GL_VIEWPORT, vp);
+    glGetFloatv(GL_COLOR_CLEAR_VALUE, cc);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDisable(GL_SCISSOR_TEST);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glClearColor(cc[0], cc[1], cc[2], cc[3]);
+    if (sc) glEnable(GL_SCISSOR_TEST);
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fbo);
     return 1;
 }
 G(egl_get_proc_address);
