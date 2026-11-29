@@ -7,7 +7,7 @@
 **Shovel Knight: Treasure Trove running natively on Android and Linux, from your own PC copy.**
 
 The GOG build recompiled ahead of time from x86 to C: no emulator, no Wine, no browser.<br>
-Native GLES, SDL3, FMOD audio, an on-screen gamepad, ultrawide that fills your phone's display, and Station-Z cloud saves.
+Native GLES, SDL3, FMOD audio, an on-screen gamepad and Station-Z cloud saves.
 
 <a href="../../releases/latest"><img src="https://img.shields.io/badge/android-11%2B%20%7C%20ARM64-3CBCFC?style=for-the-badge&logo=android&logoColor=white&labelColor=2a2f45" alt="Android 11+ ARM64"></a>
 <img src="https://img.shields.io/badge/linux-x86--64-3CBCFC?style=for-the-badge&logo=linux&logoColor=white&labelColor=2a2f45" alt="Linux x86-64">
@@ -31,7 +31,7 @@ Native GLES, SDL3, FMOD audio, an on-screen gamepad, ultrawide that fills your p
 
 <div align="center">
 
-| Ultrawide on a phone (520×240) | Title screen on the Galaxy S23 |
+| Experimental ultrawide (520×240) | Title screen on the Galaxy S23 |
 |:---:|:---:|
 | <img src="docs/media/m6-ultrawide-plains-520.jpg" alt="Ultrawide, the Plains"> | <img src="docs/media/m5-android-s23-title.jpg" alt="Title on the S23"> |
 | <img src="docs/media/m5-tablet-plains.jpg" alt="Playing on a tablet"> | <img src="docs/media/feat-toast-s23.jpg" alt="A feat unlocked"> |
@@ -43,7 +43,7 @@ Native GLES, SDL3, FMOD audio, an on-screen gamepad, ultrawide that fills your p
 | | |
 |---|---|
 | 🚀 **Native** | `ShovelKnight.exe` and its FMOD DLLs are lifted from x86 to C and compiled for ARM64 (and x86-64 on Linux). A small runtime answers the Windows calls the game makes. |
-| 🖥️ **Ultrawide** | The game's virtual width follows your screen (20:9, 21:9…): more of the level on the sides, no black bars. |
+| 🖥️ **Original framing** | The game's own 400×240 picture, scaled sharp, with side bars on wide screens. An experimental ultrawide (`SK_WIDE=1`) widens the view to the screen's shape. |
 | 🎮 **On-screen gamepad** | Round pixel-art buttons with Lucide icons and an 8-way d-pad, drawn over the game. Works alongside a controller. |
 | 📦 **Simple launcher** | In the game's own title-screen look: pick your game folder or `.zip` once, then the app opens straight into the game. |
 | 🔊 **Full audio** | The game's FMOD Ex / FMOD Event, recompiled too, through DirectSound → SDL3. |
@@ -83,7 +83,7 @@ fmod_event.dll   ─┘   + call sites  per x86 func)                    SDL2→
 
 - **Analysis** (`tools/funcs`): every function of the executable and the FMOD DLLs is found and its indirect calls measured.
 - **Lifting** (`tools/lift`): each x86 function becomes a C function over a CPU struct and the guest memory; x87, SSE and MMX included.
-- **Runtime** (`runtime/src`): the Windows API the game uses (files, threads, timing, the CRT), SDL2 answered by SDL3, the game's GLES calls passed to the device, the ultrawide width, the on-screen gamepad and the feats export.
+- **Runtime** (`runtime/src`): the Windows API the game uses (files, threads, timing, the CRT), SDL2 answered by SDL3, the game's GLES calls passed to the device, the optional ultrawide width, the on-screen gamepad and the feats export.
 - **Android** (`android/`, `tools/android`): built without Gradle (aapt2, javac, d8, apksigner); the launcher is plain Java drawing at the game's pixel size.
 
 The full story, with screenshots of each step, is in [docs/PROGRESS.md](docs/PROGRESS.md); the plan is in [docs/PLAN.md](docs/PLAN.md).
@@ -118,12 +118,11 @@ Everything derived from the game (analysis, lifted C, objects, APKs) stays in `p
 |:---:|---|
 | ✅ | Linux build: title, levels, sound, about 60 FPS |
 | ✅ | Android ARM64 on the Galaxy S23 and a Galaxy Tab S6 Lite, landscape only |
-| ✅ | Ultrawide in levels |
 | ✅ | On-screen gamepad, menus by the pad |
 | ✅ | Launcher: import from a folder or `.zip` |
 | ✅ | Feats exported for Station-Z (texts and icons from your copy); the game's own toast; feats kept in the save |
 | 🚧 | Station-Z cloud saves: built in, waiting for the game's registration in the portal |
-| 🚧 | Ultrawide: the HUD band stays 400 wide; a strip on the left at a level's start |
+| 🚧 | Ultrawide (off by default, `SK_WIDE=1`): the HUD band stays 400 wide; a strip on the left at a level's start |
 | 🚧 | Touch-control and save options inside the game's own Options menu |
 
 ## ⚖️ Legal

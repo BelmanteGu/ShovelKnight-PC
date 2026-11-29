@@ -266,3 +266,9 @@ save": the game writes the feat into saveData.bin by itself.
 The game could turn portrait: SDL sets the activity's orientation from the window (`setOrientationBis`), overriding
 the manifest's `sensorLandscape`. `GameActivity` now overrides it to always ask for sensor landscape (either way
 up). Checked on the S23 with the system rotation locked to portrait: the game stayed 2340x1080.
+
+### Ultrawide off by default (same day)
+
+The user's call: the ultrawide doesn't look good enough (the HUD band, the strip at a level's start), so the game
+keeps its own 400x240 with side bars. `wide_screen` now runs only with `SK_WIDE=1`. Checked on the S23: no
+"virtual screen" change in the log.

@@ -53,11 +53,12 @@ G(egl_make_current) { (void)c; return SDL_GL_MakeCurrent(sk_window, ARG(3) ? ctx
 /* Ultrawide: the game draws a virtual screen of the size in its render device ([0xCF50D4] + 0x80 / + 0x84, set
  * to 400x240 by 0x4067A0, which then recomputes its scaling at 0x407560), and its HUD and menus follow that width.
  * The width is made the screen's own shape at 240 lines (533 on a 20:9 phone, 400 on a 5:3 tablet), checked every
- * frame since the game may set it again. SK_WIDE=0 keeps 400; SK_VW=<n> forces a width. */
+ * frame since the game may set it again. Off by default (the game keeps 400, with its own side bars): SK_WIDE=1 turns
+ * it on; SK_VW=<n> forces a width. */
 static void wide_screen(CPU *c) {
-    const char *on = getenv("SK_WIDE");
+    const char *on = getenv("SK_WIDE");                         /* off by default (the user's choice): SK_WIDE=1 */
     uint32_t dev = R32(0x00CF50D4u);
-    if ((on && on[0] == '0') || !dev || R32(dev + 0x84) != 240) return;
+    if (!on || on[0] != '1' || !dev || R32(dev + 0x84) != 240) return;
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(sk_window, &w, &h);
     if (h <= 0) return;
