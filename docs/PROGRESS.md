@@ -80,3 +80,15 @@ loader applies its relocations.
 - **Exit.** The game ends with its own "Force Exit"; its atexit handlers wait on threads already gone, so the runtime
   now exits without running them (`USF_RUN_ATEXIT=1` to run them).
 - `play-native.sh` starts the native build (the desktop entry points to it now).
+
+## 2026-11-28 — touch pad mock-up (Android)
+
+[docs/mockups/touchpad.html](mockups/touchpad.html): a virtual gamepad over the game on a 20:9 phone, to choose the
+look before the runtime's touch layer is written. Two layouts (game 16:9 with the controls in the side bars, or
+ultrawide with the controls over the picture), two looks (8-bit pixel plates in the game's gold, or clean translucent
+rings), size, opacity, left-handed. The pad presses gamepad buttons (A jump, X attack, Y relic, L/R, Start, Select),
+so the game's own bindings apply.
+
+| Side bars, pixel look | Ultrawide, clean look |
+|---|---|
+| ![side](media/mock-touch-side-pixel.jpg) | ![wide](media/mock-touch-wide-clean.jpg) |
