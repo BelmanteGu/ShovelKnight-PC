@@ -32,6 +32,14 @@ static const struct { const char *dll; unsigned ord; const char *name; } ordinal
     {"ws2_32.dll", 112, "WSASetLastError"}, {"ws2_32.dll", 115, "WSAStartup"}, {"ws2_32.dll", 116, "WSACleanup"},
     {"xinput1_3.dll", 2, "XInputGetState"}, {"xinput1_3.dll", 3, "XInputSetState"},
     {"oleaut32.dll", 2, "SysAllocString"}, {"oleaut32.dll", 6, "SysFreeString"},
+    /* wsock32.dll (fmodex.dll imports it by ordinal) */
+    {"wsock32.dll", 1, "accept"}, {"wsock32.dll", 2, "bind"}, {"wsock32.dll", 3, "closesocket"},
+    {"wsock32.dll", 4, "connect"}, {"wsock32.dll", 8, "htonl"}, {"wsock32.dll", 9, "htons"},
+    {"wsock32.dll", 10, "ioctlsocket"}, {"wsock32.dll", 11, "inet_addr"}, {"wsock32.dll", 13, "listen"},
+    {"wsock32.dll", 16, "recv"}, {"wsock32.dll", 18, "select"}, {"wsock32.dll", 19, "send"},
+    {"wsock32.dll", 23, "socket"}, {"wsock32.dll", 103, "WSAAsyncGetHostByName"},
+    {"wsock32.dll", 108, "WSACancelAsyncRequest"}, {"wsock32.dll", 111, "WSAGetLastError"},
+    {"wsock32.dll", 115, "WSAStartup"}, {"wsock32.dll", 116, "WSACleanup"},
     /* ANGLE (libEGL.dll / libGLESv2.dll 2014): the ordinals ShovelKnight.exe imports */
     {"libegl.dll", 2, "eglGetDisplay"}, {"libegl.dll", 3, "eglInitialize"}, {"libegl.dll", 4, "eglTerminate"},
     {"libegl.dll", 6, "eglGetConfigs"}, {"libegl.dll", 7, "eglChooseConfig"},

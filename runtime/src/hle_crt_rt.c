@@ -97,7 +97,9 @@ static void run_atexit(CPU *c) {
 D(_cexit) { (void)a; run_atexit(c); return 0; }
 D(exit) {
     fprintf(stderr, "usf: exit(%d)\n", (int)ARG(0));
-    if (!getenv("USF_FAST_EXIT")) run_atexit(c);
+    /* Shovel Knight exits after its own "Force Exit" (saves are written by its save thread before): its atexit
+     * handlers wait on threads that are gone and would hang. USF_RUN_ATEXIT=1 runs them anyway. */
+    if (getenv("USF_RUN_ATEXIT")) run_atexit(c);
     fflush(NULL);
     _exit((int)ARG(0));
 }
@@ -266,6 +268,8 @@ static uint32_t type_info_dtor(CPU *c, uint32_t a) { (void)c; (void)a; return 0;
     X(_invoke_watson) X(_controlfp_s) X(fputs) X(signal) X(sprintf) \
     X(_CIasin) X(toupper) X(vsprintf) X(_strrev) X(_ftelli64) X(_fseeki64) X(_copysign) X(ldexp) X(system)
 
+uint32_t d_fmode(CPU *c, uint32_t a);
+uint32_t d_commode(CPU *c, uint32_t a);
 #define DECL(n) uint32_t x_##n(CPU *c, uint32_t a);
 CRT_CDECL(DECL)
 #define ENTRY(n) {"msvcr100.dll", #n, 0, CONV_CDECL, x_##n},
@@ -274,6 +278,8 @@ const HleImport hle_crt_table[] = {
     CRT_CDECL(ENTRY)
     {"msvcr100.dll", "_adjust_fdiv", 0, CONV_DATA, d_adjust_fdiv},
     {"msvcr100.dll", "_acmdln", 0, CONV_DATA, d_acmdln},
+    {"msvcr100.dll", "_fmode", 0, CONV_DATA, d_fmode},
+    {"msvcr100.dll", "_commode", 0, CONV_DATA, d_commode},
     {"msvcr100.dll", "__sys_nerr", 0, CONV_CDECL, d_sys_nerr},   /* a function returning int * */
     {"msvcr100.dll", "_CxxThrowException", 2, CONV_STDCALL, cxx_throw},
     {"msvcr100.dll", "__CxxLongjmpUnwind", 1, CONV_STDCALL, longjmp_unwind},

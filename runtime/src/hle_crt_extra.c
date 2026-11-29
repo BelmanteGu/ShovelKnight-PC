@@ -50,3 +50,8 @@ D(_ftelli64) {
 D(_copysign) { FPUSH(copysign(RF64(a), RF64(a + 8))); return 0; }
 D(ldexp) { FPUSH(ldexp(RF64(a), (int)ARG(2))); return 0; }
 D(system) { (void)c; usf_log("system(\"%s\") refused\n", ARG(0) ? STR(ARG(0)) : ""); return 0xFFFFFFFFu; }
+
+/* the CRT's _fmode and _commode variables (imported as data): a dword each, 0 (text mode, no commit) */
+static uint32_t data_dword(uint32_t *slot) { if (!*slot) *slot = gcalloc(4); return *slot; }
+uint32_t d_fmode(CPU *c, uint32_t a) { (void)c; (void)a; static uint32_t g; return data_dword(&g); }
+uint32_t d_commode(CPU *c, uint32_t a) { (void)c; (void)a; static uint32_t g; return data_dword(&g); }

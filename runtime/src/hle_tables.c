@@ -21,6 +21,9 @@
 #undef C
 
 uint32_t x_DirectSoundCreate8(CPU *c, uint32_t a) __attribute__((weak));
+uint32_t x_DirectSoundEnumerateW(CPU *c, uint32_t a) __attribute__((weak));
+uint32_t x_DirectSoundCaptureEnumerateW(CPU *c, uint32_t a) __attribute__((weak));
+uint32_t x_DirectSoundCaptureCreate8(CPU *c, uint32_t a) __attribute__((weak));
 uint32_t x_XInputGetBatteryInformation(CPU *c, uint32_t a) __attribute__((weak));
 
 static const HleImport table[] = {
@@ -34,6 +37,11 @@ static const HleImport table[] = {
 #undef S
 #undef C
     /* imported by ordinal */
+    {"dsound.dll", "DirectSoundCreate8", 3, CONV_STDCALL, x_DirectSoundCreate8},   /* FMOD: GetProcAddress */
+    {"dsound.dll", "DirectSoundCreate", 3, CONV_STDCALL, x_DirectSoundCreate8},
+    {"dsound.dll", "DirectSoundEnumerateW", 2, CONV_STDCALL, x_DirectSoundEnumerateW},
+    {"dsound.dll", "DirectSoundCaptureEnumerateW", 2, CONV_STDCALL, x_DirectSoundCaptureEnumerateW},
+    {"dsound.dll", "DirectSoundCaptureCreate8", 3, CONV_STDCALL, x_DirectSoundCaptureCreate8},
     {"dsound.dll", "#11", 3, CONV_STDCALL, x_DirectSoundCreate8},
     {"dsound.dll", "#12", 3, CONV_STDCALL, x_DirectSoundCreate8},
     {"xinput1_3.dll", "#7", 3, CONV_STDCALL, x_XInputGetBatteryInformation},

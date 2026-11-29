@@ -69,3 +69,14 @@ loader applies its relocations.
   available".
 - The game boots, loads its data and runs the title screen at 62 fps. FMOD asks for DirectSound first and reports no
   device, so the game continues **without sound** (next: DirectSound for FMOD). `SK_FPS=1` prints the frame rate.
+
+## 2026-11-28 — sound, clean exit: playable on Linux
+
+- **Sound.** FMOD's Windows output is DirectSound: `hle_dsound.c` (from the Rayman Origins port) mixes its buffers
+  with SDL3. `DirectSoundEnumerateW` must list a real device with a GUID after the primary driver: FMOD counts only
+  those, and with zero drivers the game picks `FMOD_OUTPUTTYPE_NOSOUND`. A 30 s capture of the title screen
+  (`USF_AUDIO_DUMP`): peak 0.64, RMS 0.12, the title music.
+- `_fmode` / `_commode` (CRT data) and the wsock32 ordinals FMOD imports are bound.
+- **Exit.** The game ends with its own "Force Exit"; its atexit handlers wait on threads already gone, so the runtime
+  now exits without running them (`USF_RUN_ATEXIT=1` to run them).
+- `play-native.sh` starts the native build (the desktop entry points to it now).
