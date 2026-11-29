@@ -139,3 +139,12 @@ The game's GL state is saved and put back around it. On Android it is always on 
   kept old frames and the touch buttons smeared there. Borders are black now.
 - The APK icon is an adaptive icon that fills the launcher's shape: the art inside the GOG medallion's ring, its edge
   stretched to the square, on black (`tools/android/build_apk.sh`).
+
+## 2026-11-29 — ultrawide in a stage
+
+![2340x1080, virtual screen 520x240, the first stage (paused)](media/m6-ultrawide-plains-520.jpg)
+
+With the virtual screen at 520x240 the stage is drawn across the whole 20:9 picture: the camera shows more of the
+level on both sides, the pause menu stays centred. Seen so far: the HUD's black band stays 400 wide (centred, the sky
+shows at its ends); a black strip on the far left at the stage start (to check: the level's left end or a clip).
+Reached with `SK_KEYS` spamming K through the profile select and Return through the intro.
