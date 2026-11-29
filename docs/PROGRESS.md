@@ -164,3 +164,18 @@ The app's first screen only puts the player's own files in (nothing of the game 
   bright upper part out at the game's pixel size (`hle_gl.c`, `files/launcher/logo.rgba`, 264x113).
 - Saves and the port's settings go in the game's own Options menu (next); `Saves.java` holds the import/export
   logic for it (the PC's `%APPDATA%\Yacht Club Games\Shovel Knight` files, same format).
+
+## 2026-11-29 — launcher mock-up with the game's real assets
+
+[docs/mockups/launcher.html](mockups/launcher.html) draws the launcher as the game's own title screen, at the game's
+virtual 520x240 (a 20:9 phone), with assets taken from the player's copy into `private/launcher/` (not in git):
+the logo, the shovel cursor and the copyright line from the title screen of the native build captured at 2080x960
+(an exact 4x, sampled down to the game's pixels); the window frame (9-sliced, 14-pixel ornamented corners) and the
+blue [ ] cursor from the Options window; the menu font: `fonts/pressStart_8` (BMFont) from `data/global_vram.pak`
+(the `.pak` lists its files by name: a count, a table of 64-bit offsets, a table of name offsets). The game shades its
+menu text (white, grey last row, dark pixels above); the mock-up imitates that. States: home (IMPORTAR ARQUIVOS),
+pick (folder / .zip in an Options-style window), copying (a dirt bar, the shovel cursor riding it), ready (JOGAR).
+
+| Home / pick | Copying / ready |
+|---|---|
+| ![](media/mock-launcher-home-pick.jpg) | ![](media/mock-launcher-copy-ready.jpg) |
