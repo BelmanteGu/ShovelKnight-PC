@@ -25,3 +25,27 @@ instead of running SDL's Win32 backend.
 Before this, the game was tried under Proton Experimental (`play-linux.sh`) on GNOME/Wayland: a black fullscreen
 window that only drew after losing focus, with or without Proton's Wayland driver. That is what started the native
 port.
+
+## 2026-11-28 — M2 (part 1): the native runtime boots to a window and a GLES context
+
+![first boot](media/m2-first-boot.jpg)
+
+- **Runtime** (`runtime/src`) brought over from the Rayman Origins PC port: loader, guest heap, dispatcher, threads,
+  kernel32, the C runtime (now `msvcr100.dll`, 9 functions added in `hle_crt_extra.c`). The Rayman-only parts
+  (D3D9/Vulkan, XAudio2, DirectInput, Bink, touch, the compressed archive) were left out.
+- **SDL2 → SDL3.** The lifter now wraps every exported `SDL_*` function (`tools/lift/natives.txt`, 665 found): the
+  wrapper calls `n_SDL_<name>` when the runtime defines it, the lifted SDL2 code otherwise. Native so far:
+  window and displays (`sdl_video.c`), the event queue, keyboard and mouse with SDL2's 56-byte events
+  (`sdl_events.c`), game controllers and `SDL_Init` (`sdl_pad.c`), base and pref paths (`sdl_paths.c`). Threads,
+  mutexes, timers and files stay lifted: SDL2 builds them on kernel32, which the runtime answers.
+- **EGL / GLES** (`hle_gl.c`): the 13 EGL and 55 GLES functions ANGLE exported, by ordinal, answered with SDL3's GL
+  context (ES 2 profile) and the system's `libGLESv2`. First run: `OpenGL ES 3.2 Mesa`, context made.
+- `SetCurrentDirectory` is real now (the game changes to `data\` and opens its `.pak` files relative to it).
+- The game then stops in its sound manager: it calls **virtual** methods of FMOD Event objects
+  (`EventProject::getGroupByIndex`, `EventGroup::getInfo`), so dummy FMOD answers are not enough.
+
+Change of plan for FMOD: instead of the native FMOD Ex library (whose objects the game would still reach through
+guest vtables), **`fmodex.dll` and `fmod_event.dll` get lifted too** (0.9 + 0.3 MB of code, the C runtime linked in,
+imports only kernel32 / winmm / a few stubs). FMOD then runs exactly as on Windows and only its audio output
+(`waveOut`) needs a bridge to SDL3. Both DLLs want base 0x10000000: `fmod_event.dll` is lifted rebased, and the
+loader applies its relocations.

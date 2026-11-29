@@ -1,0 +1,225 @@
+/* libEGL.dll and libGLESv2.dll (ANGLE, which the game ships to reach Direct3D) answered with the platform's own
+ * OpenGL ES 2: Mesa on Linux, the phone's driver on Android.
+ *
+ * What it does: EGL is answered with SDL3's GL functions on the window SDL made (sdl_video.c creates it with an ES 2
+ * context profile): one display, one config, the window as the surface, SDL_GL_CreateContext / MakeCurrent /
+ * SwapWindow. Each of the 55 GLES functions the game imports calls the real one with its guest pointers turned into
+ * host pointers. Vertex and index pointers are offsets when a buffer is bound and client memory otherwise; guest
+ * memory is one linear window, so client arrays are used in place.
+ * ANGLE's entry points are __stdcall: the callee pops (nargs dwords; a float argument is one dword).
+ * What it does not do: ANGLE extensions (eglGetProcAddress answers only the GLES functions below).
+ */
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_opengles2.h>
+#include <string.h>
+
+#include "hle.h"
+
+extern SDL_Window *sk_window;                                   /* sdl_video.c */
+static SDL_GLContext ctx;
+static uint32_t array_buffer, element_buffer;                   /* GL_ARRAY_BUFFER / GL_ELEMENT_ARRAY_BUFFER bindings */
+
+#define G(name) static uint32_t name(CPU *c, uint32_t a)
+#define P(i) ((void *)(ARG(i) ? HOST(ARG(i)) : NULL))           /* guest pointer argument (NULL stays NULL) */
+#define FL(i) (*(float *)HOST(a + 4u * (i)))                    /* float argument */
+
+/* ---- EGL ---- */
+G(egl_get_display) { (void)c; (void)a; return 1; }
+G(egl_initialize) { (void)c; if (ARG(1)) W32(ARG(1), 1); if (ARG(2)) W32(ARG(2), 4); return 1; }
+G(egl_true) { (void)c; (void)a; return 1; }
+G(egl_get_configs) { (void)c; if (ARG(1) && ARG(2)) W32(ARG(1), 1); if (ARG(3)) W32(ARG(3), 1); return 1; }   /* (dpy, cfgs, size, num) */
+G(egl_choose_config) { (void)c; if (ARG(2) && ARG(3)) W32(ARG(2), 1); if (ARG(4)) W32(ARG(4), 1); return 1; } /* (dpy, attrs, cfgs, size, num) */
+G(egl_create_surface) { (void)c; (void)a; return sk_window ? 1 : 0; }
+G(egl_swap_interval) {
+    (void)c;
+    if (!SDL_GL_SetSwapInterval((int)ARG(1))) usf_log("eglSwapInterval(%d): %s\n", (int)ARG(1), SDL_GetError());
+    return 1;
+}
+G(egl_create_context) {
+    (void)c; (void)a;
+    if (!sk_window) { usf_log("eglCreateContext: no window yet\n"); return 0; }
+    ctx = SDL_GL_CreateContext(sk_window);
+    if (!ctx) { fprintf(stderr, "usf: GLES context: %s\n", SDL_GetError()); return 0; }
+    fprintf(stderr, "usf: GLES %s, %s\n", (const char *)glGetString(GL_VERSION), (const char *)glGetString(GL_RENDERER));
+    return 1;
+}
+G(egl_destroy_context) { (void)c; (void)a; if (ctx) SDL_GL_DestroyContext(ctx); ctx = NULL; return 1; }
+G(egl_make_current) { (void)c; return SDL_GL_MakeCurrent(sk_window, ARG(3) ? ctx : NULL) ? 1 : 0; }   /* (dpy, draw, read, ctx) */
+G(egl_swap_buffers) { (void)c; (void)a; SDL_GL_SwapWindow(sk_window); return 1; }
+G(egl_get_proc_address);
+
+/* ---- GLES 2 ---- */
+G(gl_active_texture) { (void)c; glActiveTexture(ARG(0)); return 0; }
+G(gl_attach_shader) { (void)c; glAttachShader(ARG(0), ARG(1)); return 0; }
+G(gl_bind_buffer) {
+    (void)c;
+    if (ARG(0) == GL_ARRAY_BUFFER) array_buffer = ARG(1);
+    else if (ARG(0) == GL_ELEMENT_ARRAY_BUFFER) element_buffer = ARG(1);
+    glBindBuffer(ARG(0), ARG(1));
+    return 0;
+}
+G(gl_bind_framebuffer) { (void)c; glBindFramebuffer(ARG(0), ARG(1)); return 0; }
+G(gl_bind_renderbuffer) { (void)c; glBindRenderbuffer(ARG(0), ARG(1)); return 0; }
+G(gl_bind_texture) { (void)c; glBindTexture(ARG(0), ARG(1)); return 0; }
+G(gl_blend_func_separate) { (void)c; glBlendFuncSeparate(ARG(0), ARG(1), ARG(2), ARG(3)); return 0; }
+G(gl_buffer_data) { (void)c; glBufferData(ARG(0), (GLsizeiptr)(int32_t)ARG(1), P(2), ARG(3)); return 0; }
+G(gl_buffer_sub_data) { (void)c; glBufferSubData(ARG(0), (GLintptr)(int32_t)ARG(1), (GLsizeiptr)(int32_t)ARG(2), P(3)); return 0; }
+G(gl_clear) { (void)c; glClear(ARG(0)); return 0; }
+G(gl_clear_color) { (void)c; glClearColor(FL(0), FL(1), FL(2), FL(3)); return 0; }
+G(gl_clear_depthf) { (void)c; glClearDepthf(FL(0)); return 0; }
+G(gl_clear_stencil) { (void)c; glClearStencil((GLint)ARG(0)); return 0; }
+G(gl_color_mask) { (void)c; glColorMask(ARG(0) & 0xFF, ARG(1) & 0xFF, ARG(2) & 0xFF, ARG(3) & 0xFF); return 0; }
+G(gl_compile_shader) {
+    (void)c;
+    glCompileShader(ARG(0));
+    GLint ok = 0;
+    glGetShaderiv(ARG(0), GL_COMPILE_STATUS, &ok);
+    if (!ok) { char log[2048] = ""; glGetShaderInfoLog(ARG(0), sizeof log, NULL, log); fprintf(stderr, "usf: shader %u: %s\n", ARG(0), log); }
+    return 0;
+}
+G(gl_create_program) { (void)c; (void)a; return glCreateProgram(); }
+G(gl_create_shader) { (void)c; return glCreateShader(ARG(0)); }
+G(gl_cull_face) { (void)c; glCullFace(ARG(0)); return 0; }
+G(gl_delete_buffers) { (void)c; glDeleteBuffers((GLsizei)ARG(0), P(1)); return 0; }
+G(gl_delete_framebuffers) { (void)c; glDeleteFramebuffers((GLsizei)ARG(0), P(1)); return 0; }
+G(gl_delete_textures) { (void)c; glDeleteTextures((GLsizei)ARG(0), P(1)); return 0; }
+G(gl_delete_program) { (void)c; glDeleteProgram(ARG(0)); return 0; }
+G(gl_delete_renderbuffers) { (void)c; glDeleteRenderbuffers((GLsizei)ARG(0), P(1)); return 0; }
+G(gl_delete_shader) { (void)c; glDeleteShader(ARG(0)); return 0; }
+G(gl_detach_shader) { (void)c; glDetachShader(ARG(0), ARG(1)); return 0; }
+G(gl_depth_func) { (void)c; glDepthFunc(ARG(0)); return 0; }
+G(gl_depth_mask) { (void)c; glDepthMask(ARG(0) & 0xFF); return 0; }
+G(gl_depth_rangef) { (void)c; glDepthRangef(FL(0), FL(1)); return 0; }
+G(gl_disable) { (void)c; glDisable(ARG(0)); return 0; }
+G(gl_disable_vaa) { (void)c; glDisableVertexAttribArray(ARG(0)); return 0; }
+G(gl_draw_arrays) { (void)c; glDrawArrays(ARG(0), (GLint)ARG(1), (GLsizei)ARG(2)); return 0; }
+G(gl_draw_elements) {                                               /* indices: an offset with a bound buffer */
+    (void)c;
+    const void *ix = element_buffer ? (const void *)(uintptr_t)ARG(3) : P(3);
+    glDrawElements(ARG(0), (GLsizei)ARG(1), ARG(2), ix);
+    return 0;
+}
+G(gl_enable) { (void)c; glEnable(ARG(0)); return 0; }
+G(gl_enable_vaa) { (void)c; glEnableVertexAttribArray(ARG(0)); return 0; }
+G(gl_framebuffer_renderbuffer) { (void)c; glFramebufferRenderbuffer(ARG(0), ARG(1), ARG(2), ARG(3)); return 0; }
+G(gl_framebuffer_texture2d) { (void)c; glFramebufferTexture2D(ARG(0), ARG(1), ARG(2), ARG(3), (GLint)ARG(4)); return 0; }
+G(gl_gen_buffers) { (void)c; glGenBuffers((GLsizei)ARG(0), P(1)); return 0; }
+G(gl_gen_framebuffers) { (void)c; glGenFramebuffers((GLsizei)ARG(0), P(1)); return 0; }
+G(gl_gen_renderbuffers) { (void)c; glGenRenderbuffers((GLsizei)ARG(0), P(1)); return 0; }
+G(gl_gen_textures) { (void)c; glGenTextures((GLsizei)ARG(0), P(1)); return 0; }
+G(gl_get_active_uniform) {                     /* (program, index, bufSize, length*, size*, type*, name*) */
+    (void)c;
+    glGetActiveUniform(ARG(0), ARG(1), (GLsizei)ARG(2), P(3), P(4), P(5), P(6));
+    return 0;
+}
+G(gl_get_integerv) { (void)c; glGetIntegerv(ARG(0), P(1)); return 0; }
+G(gl_get_programiv) {
+    (void)c;
+    glGetProgramiv(ARG(0), ARG(1), P(2));
+    if (ARG(1) == GL_LINK_STATUS && ARG(2) && !R32(ARG(2))) {
+        char log[2048] = "";
+        glGetProgramInfoLog(ARG(0), sizeof log, NULL, log);
+        fprintf(stderr, "usf: program %u link: %s\n", ARG(0), log);
+    }
+    return 0;
+}
+G(gl_get_uniform_location) { (void)c; return (uint32_t)glGetUniformLocation(ARG(0), STR(ARG(1))); }
+G(gl_link_program) { (void)c; glLinkProgram(ARG(0)); return 0; }
+G(gl_read_pixels) { (void)c; glReadPixels((GLint)ARG(0), (GLint)ARG(1), (GLsizei)ARG(2), (GLsizei)ARG(3), ARG(4), ARG(5), P(6)); return 0; }
+G(gl_renderbuffer_storage) { (void)c; glRenderbufferStorage(ARG(0), ARG(1), (GLsizei)ARG(2), (GLsizei)ARG(3)); return 0; }
+G(gl_scissor) { (void)c; glScissor((GLint)ARG(0), (GLint)ARG(1), (GLsizei)ARG(2), (GLsizei)ARG(3)); return 0; }
+G(gl_shader_source) {                          /* (shader, count, const char **strings, const GLint *lengths) */
+    (void)c;
+    GLsizei n = (GLsizei)ARG(1);
+    const char *s[64];
+    if (n > 64) n = 64;
+    for (GLsizei i = 0; i < n; i++) s[i] = STR(R32(ARG(2) + 4u * (uint32_t)i));
+    glShaderSource(ARG(0), n, s, P(3));
+    return 0;
+}
+G(gl_stencil_func) { (void)c; glStencilFunc(ARG(0), (GLint)ARG(1), ARG(2)); return 0; }
+G(gl_stencil_mask) { (void)c; glStencilMask(ARG(0)); return 0; }
+G(gl_stencil_op) { (void)c; glStencilOp(ARG(0), ARG(1), ARG(2)); return 0; }
+G(gl_tex_image2d) {                            /* (target, level, internalformat, w, h, border, format, type, pixels) */
+    (void)c;
+    glTexImage2D(ARG(0), (GLint)ARG(1), (GLint)ARG(2), (GLsizei)ARG(3), (GLsizei)ARG(4), (GLint)ARG(5), ARG(6), ARG(7), P(8));
+    return 0;
+}
+G(gl_tex_parameteri) { (void)c; glTexParameteri(ARG(0), ARG(1), (GLint)ARG(2)); return 0; }
+G(gl_tex_sub_image2d) {
+    (void)c;
+    glTexSubImage2D(ARG(0), (GLint)ARG(1), (GLint)ARG(2), (GLint)ARG(3), (GLsizei)ARG(4), (GLsizei)ARG(5), ARG(6), ARG(7), P(8));
+    return 0;
+}
+G(gl_uniform1i) { (void)c; glUniform1i((GLint)ARG(0), (GLint)ARG(1)); return 0; }
+G(gl_uniform4fv) { (void)c; glUniform4fv((GLint)ARG(0), (GLsizei)ARG(1), P(2)); return 0; }
+G(gl_uniform_matrix4fv) { (void)c; glUniformMatrix4fv((GLint)ARG(0), (GLsizei)ARG(1), ARG(2) & 0xFF, P(3)); return 0; }
+G(gl_use_program) { (void)c; glUseProgram(ARG(0)); return 0; }
+G(gl_vertex_attrib_pointer) {                  /* (index, size, type, normalized, stride, pointer) */
+    (void)c;
+    const void *p = array_buffer ? (const void *)(uintptr_t)ARG(5) : P(5);
+    glVertexAttribPointer(ARG(0), (GLint)ARG(1), ARG(2), ARG(3) & 0xFF, (GLsizei)ARG(4), p);
+    return 0;
+}
+G(gl_viewport) { (void)c; glViewport((GLint)ARG(0), (GLint)ARG(1), (GLsizei)ARG(2), (GLsizei)ARG(3)); return 0; }
+
+#define E "libegl.dll"
+#define L "libglesv2.dll"
+const HleImport hle_gl_table[] = {
+    {E, "eglGetDisplay", 1, CONV_STDCALL, egl_get_display}, {E, "eglInitialize", 3, CONV_STDCALL, egl_initialize},
+    {E, "eglTerminate", 1, CONV_STDCALL, egl_true}, {E, "eglGetConfigs", 4, CONV_STDCALL, egl_get_configs},
+    {E, "eglChooseConfig", 5, CONV_STDCALL, egl_choose_config},
+    {E, "eglCreateWindowSurface", 4, CONV_STDCALL, egl_create_surface},
+    {E, "eglDestroySurface", 2, CONV_STDCALL, egl_true}, {E, "eglSwapInterval", 2, CONV_STDCALL, egl_swap_interval},
+    {E, "eglCreateContext", 4, CONV_STDCALL, egl_create_context},
+    {E, "eglDestroyContext", 2, CONV_STDCALL, egl_destroy_context},
+    {E, "eglMakeCurrent", 4, CONV_STDCALL, egl_make_current}, {E, "eglSwapBuffers", 2, CONV_STDCALL, egl_swap_buffers},
+    {E, "eglGetProcAddress", 1, CONV_STDCALL, egl_get_proc_address},
+    {L, "glActiveTexture", 1, CONV_STDCALL, gl_active_texture}, {L, "glAttachShader", 2, CONV_STDCALL, gl_attach_shader},
+    {L, "glBindBuffer", 2, CONV_STDCALL, gl_bind_buffer}, {L, "glBindFramebuffer", 2, CONV_STDCALL, gl_bind_framebuffer},
+    {L, "glBindRenderbuffer", 2, CONV_STDCALL, gl_bind_renderbuffer}, {L, "glBindTexture", 2, CONV_STDCALL, gl_bind_texture},
+    {L, "glBlendFuncSeparate", 4, CONV_STDCALL, gl_blend_func_separate},
+    {L, "glBufferData", 4, CONV_STDCALL, gl_buffer_data}, {L, "glBufferSubData", 4, CONV_STDCALL, gl_buffer_sub_data},
+    {L, "glClear", 1, CONV_STDCALL, gl_clear}, {L, "glClearColor", 4, CONV_STDCALL, gl_clear_color},
+    {L, "glClearDepthf", 1, CONV_STDCALL, gl_clear_depthf}, {L, "glClearStencil", 1, CONV_STDCALL, gl_clear_stencil},
+    {L, "glColorMask", 4, CONV_STDCALL, gl_color_mask}, {L, "glCompileShader", 1, CONV_STDCALL, gl_compile_shader},
+    {L, "glCreateProgram", 0, CONV_STDCALL, gl_create_program}, {L, "glCreateShader", 1, CONV_STDCALL, gl_create_shader},
+    {L, "glCullFace", 1, CONV_STDCALL, gl_cull_face}, {L, "glDeleteBuffers", 2, CONV_STDCALL, gl_delete_buffers},
+    {L, "glDeleteFramebuffers", 2, CONV_STDCALL, gl_delete_framebuffers},
+    {L, "glDeleteTextures", 2, CONV_STDCALL, gl_delete_textures}, {L, "glDeleteProgram", 1, CONV_STDCALL, gl_delete_program},
+    {L, "glDeleteRenderbuffers", 2, CONV_STDCALL, gl_delete_renderbuffers},
+    {L, "glDeleteShader", 1, CONV_STDCALL, gl_delete_shader}, {L, "glDetachShader", 2, CONV_STDCALL, gl_detach_shader},
+    {L, "glDepthFunc", 1, CONV_STDCALL, gl_depth_func}, {L, "glDepthMask", 1, CONV_STDCALL, gl_depth_mask},
+    {L, "glDepthRangef", 2, CONV_STDCALL, gl_depth_rangef}, {L, "glDisable", 1, CONV_STDCALL, gl_disable},
+    {L, "glDisableVertexAttribArray", 1, CONV_STDCALL, gl_disable_vaa}, {L, "glDrawArrays", 3, CONV_STDCALL, gl_draw_arrays},
+    {L, "glDrawElements", 4, CONV_STDCALL, gl_draw_elements}, {L, "glEnable", 1, CONV_STDCALL, gl_enable},
+    {L, "glEnableVertexAttribArray", 1, CONV_STDCALL, gl_enable_vaa},
+    {L, "glFramebufferRenderbuffer", 4, CONV_STDCALL, gl_framebuffer_renderbuffer},
+    {L, "glFramebufferTexture2D", 5, CONV_STDCALL, gl_framebuffer_texture2d},
+    {L, "glGenBuffers", 2, CONV_STDCALL, gl_gen_buffers}, {L, "glGenFramebuffers", 2, CONV_STDCALL, gl_gen_framebuffers},
+    {L, "glGenRenderbuffers", 2, CONV_STDCALL, gl_gen_renderbuffers}, {L, "glGenTextures", 2, CONV_STDCALL, gl_gen_textures},
+    {L, "glGetActiveUniform", 7, CONV_STDCALL, gl_get_active_uniform},
+    {L, "glGetIntegerv", 2, CONV_STDCALL, gl_get_integerv}, {L, "glGetProgramiv", 3, CONV_STDCALL, gl_get_programiv},
+    {L, "glGetUniformLocation", 2, CONV_STDCALL, gl_get_uniform_location},
+    {L, "glLinkProgram", 1, CONV_STDCALL, gl_link_program}, {L, "glReadPixels", 7, CONV_STDCALL, gl_read_pixels},
+    {L, "glRenderbufferStorage", 4, CONV_STDCALL, gl_renderbuffer_storage}, {L, "glScissor", 4, CONV_STDCALL, gl_scissor},
+    {L, "glShaderSource", 4, CONV_STDCALL, gl_shader_source}, {L, "glStencilFunc", 3, CONV_STDCALL, gl_stencil_func},
+    {L, "glStencilMask", 1, CONV_STDCALL, gl_stencil_mask}, {L, "glStencilOp", 3, CONV_STDCALL, gl_stencil_op},
+    {L, "glTexImage2D", 9, CONV_STDCALL, gl_tex_image2d}, {L, "glTexParameteri", 3, CONV_STDCALL, gl_tex_parameteri},
+    {L, "glTexSubImage2D", 9, CONV_STDCALL, gl_tex_sub_image2d}, {L, "glUniform1i", 2, CONV_STDCALL, gl_uniform1i},
+    {L, "glUniform4fv", 3, CONV_STDCALL, gl_uniform4fv}, {L, "glUniformMatrix4fv", 4, CONV_STDCALL, gl_uniform_matrix4fv},
+    {L, "glUseProgram", 1, CONV_STDCALL, gl_use_program},
+    {L, "glVertexAttribPointer", 6, CONV_STDCALL, gl_vertex_attrib_pointer},
+    {L, "glViewport", 4, CONV_STDCALL, gl_viewport},
+    {NULL, NULL, 0, 0, NULL},
+};
+
+/* the GLES functions above by name; anything else (ANGLE's EGL extensions) is not there */
+G(egl_get_proc_address) {
+    (void)c;
+    const char *n = STR(ARG(0));
+    for (const HleImport *t = hle_gl_table; t->dll; t++)
+        if (!strcmp(t->name, n)) return usf_thunk(t->dll, t->name);
+    usf_log("eglGetProcAddress(%s): not available\n", n);
+    return 0;
+}

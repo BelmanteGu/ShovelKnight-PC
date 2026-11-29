@@ -205,6 +205,36 @@ class FuncLifter:
         return "\n".join(head + body + ["}"]) + "\n"
 
 
+def load_natives(exe, path, starts):
+    """{address: name} of the exe's exports listed in `path` (the static SDL2's entry points, by name)."""
+    if not os.path.exists(path):
+        return {}
+    import pefile
+    want = {ln.split("#")[0].strip() for ln in open(path)} - {""}
+    pe = pefile.PE(exe, fast_load=True)
+    pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_EXPORT"]])
+    base = pe.OPTIONAL_HEADER.ImageBase
+    out = {}
+    for e in pe.DIRECTORY_ENTRY_EXPORT.symbols:
+        n = e.name.decode() if e.name else None
+        if n in want and base + e.address in starts:
+            out[base + e.address] = n
+    missing = want - set(out.values())
+    if missing:
+        print("natives not found as exported functions: %s" % ", ".join(sorted(missing)))
+    return out
+
+
+def native_wrap(addr, name, text):
+    """An exported function the runtime can answer: `n_<name>(CPU *, first-arg address)` (cdecl, result in eax; a
+    64-bit result also sets c->edx) when the runtime defines it, the lifted original otherwise (weak symbol)."""
+    f = fname(addr)
+    text = text.replace("void %s(CPU *c) {" % f, "static void %s_lifted(CPU *c) {" % f, 1)
+    return (text + "uint32_t n_%s(CPU *c, uint32_t a) __attribute__((weak));\n"
+            "void %s(CPU *c) {\n    if (n_%s) { c->eax = n_%s(c, c->esp + 4u); c->esp += 4u; return; }\n"
+            "    %s_lifted(c);\n}\n" % (name, f, name, name, f))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--game", default=DEFAULT_GAME)
@@ -215,6 +245,8 @@ def main():
                     help="bytes of .text per output file: a file's functions only change when its range does")
     ap.add_argument("--exe", default=DEFAULT_EXE)
     ap.add_argument("--table", default="usf_table", help="symbol of the address table (one per module)")
+    ap.add_argument("--natives", default=os.path.join(HERE, "natives.txt"),
+                    help="exported functions the runtime may answer natively (one name per line)")
     a = ap.parse_args()
     t0 = time.time()
     img = Image(os.path.join(a.game, a.exe))
@@ -229,6 +261,7 @@ def main():
     if a.only:
         todo = [int(x, 16) for x in a.only.split(",")]
     nexts = sorted(starts)
+    natives = load_natives(os.path.join(a.game, a.exe), a.natives, starts)
     import bisect
     os.makedirs(a.out, exist_ok=True)
     reasons, lifted, failed = collections.Counter(), 0, []
@@ -239,7 +272,10 @@ def main():
         f = d.run(s, starts.__contains__, img.text_end)   # stop only AT other starts: a jump over a false start stays inside
         try:
             fl = FuncLifter(img, md, f, starts, noreturn)
-            cur.append(fl.lift())
+            text = fl.lift()
+            if s in natives:
+                text = native_wrap(s, natives[s], text)
+            cur.append(text)
             lifted += 1
             for why in fl.partial:
                 reasons["(one instruction) " + why] += 1
