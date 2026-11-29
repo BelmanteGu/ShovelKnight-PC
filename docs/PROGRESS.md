@@ -255,3 +255,9 @@ The game's own toast showed; after closing (5 s later) and opening again, the lo
 save": the game writes the feat into saveData.bin by itself.
 
 ![The game's toast on the S23](media/feat-toast-s23.jpg)
+
+### Landscape only (same day)
+
+The game could turn portrait: SDL sets the activity's orientation from the window (`setOrientationBis`), overriding
+the manifest's `sensorLandscape`. `GameActivity` now overrides it to always ask for sensor landscape (either way
+up). Checked on the S23 with the system rotation locked to portrait: the game stayed 2340x1080.

@@ -297,6 +297,7 @@ public final class SaveFolders {
             while ((e = zip.getNextEntry()) != null) {
                 if (e.isDirectory()) continue;
                 String name = e.getName();
+                if (!safeEntryName(name)) throw new IOException("nome inválido no zip: " + name);
                 File dest = new File(tmp, name);
                 if (!dest.getCanonicalPath().startsWith(tmp.getCanonicalPath() + File.separator)) {
                     throw new IOException("nome inválido no zip: " + name);
@@ -329,6 +330,14 @@ public final class SaveFolders {
         // Tira o save atual (só o que conta) e põe o da nuvem.
         for (String[] cur : entries()) if (cur[0].startsWith("save/")) //noinspection ResultOfMethodCallIgnored
             new File(cur[1]).delete();
+        // O destino final também é conferido contra a base (não só a pasta temporária).
+        String baseCanon = base.getCanonicalPath() + File.separator;
+        for (String rel : saveFiles) {
+            if (!new File(base, rel).getCanonicalPath().startsWith(baseCanon)) {
+                deleteTree(tmp);
+                throw new IOException("nome inválido no zip: save/" + rel);
+            }
+        }
         for (String rel : saveFiles) move(new File(tmp, "save/" + rel), new File(base, rel));
         for (String name : achFiles) {
             if (achievements == null) continue;
@@ -338,6 +347,20 @@ public final class SaveFolders {
             move(new File(tmp, "achievements/" + name), target);
         }
         deleteTree(tmp);
+    }
+
+    /**
+     * Se [name] é um nome de entrada aceitável num zip de save: relativo (não começa com `/` nem `\\`, sem letra
+     * de unidade), sem `\\` e sem nenhum trecho `.` ou `..`. Recusa o "zip slip" (um arquivo gravado fora da pasta).
+     */
+    static boolean safeEntryName(String name) {
+        if (name == null || name.isEmpty() || name.startsWith("/") || name.indexOf('\\') >= 0 || name.indexOf(':') >= 0) {
+            return false;
+        }
+        for (String part : name.split("/", -1)) {
+            if (part.equals("..") || part.equals(".")) return false;
+        }
+        return true;
     }
 
     /** Move [from] para [to] (criando a pasta); copia se o rename falhar (outro sistema de arquivos). */

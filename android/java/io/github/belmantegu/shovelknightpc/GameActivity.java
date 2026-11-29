@@ -23,6 +23,13 @@ public class GameActivity extends SDLActivity {
         super.onCreate(b);
     }
 
+    /** landscape only: SDL picks the orientation from the window (a resizable one may turn portrait); this game is
+     *  always played lying down, either way up */
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
     @Override
     protected String[] getLibraries() { return new String[] {"SDL3", "main"}; }
 

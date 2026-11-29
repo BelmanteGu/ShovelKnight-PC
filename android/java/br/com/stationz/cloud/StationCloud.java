@@ -72,13 +72,57 @@ public final class StationCloud {
         }
     }
 
-    /** Conecta ao app, ou null se ele não estiver instalado. */
+    /** Pacote dono de cada autoridade em AUTHORITIES (mesma ordem). */
+    static final String[] PACKAGES = {"com.stationz", "com.stationz.testeoff"};
+
+    /**
+     * SHA-256 dos certificados do Station-Z: o da versão oficial (CN=Station-Z) e o da versão de teste. Um app que
+     * declare a mesma autoridade sem ser o Station-Z (num celular sem o Station-Z) não recebe save, conquistas nem
+     * entrega zip ao jogo. Trocou a chave do Station-Z? Acrescente a nova aqui antes (e mantenha a antiga).
+     */
+    static final String[] TRUSTED_CERTS = {
+        "95a844658881382b51219a345e757c24842b83d408c1bdba802436d36cdac420",
+        "28c9f31d0f8df94bbfbab11fa1852f78ba7e17e021d8d7567a56bd07bab05596",
+    };
+
+    /** Conecta ao app, ou null se ele não estiver instalado (ou se quem responde não for o Station-Z). */
     static Conn connect(Context context) {
-        for (String a : AUTHORITIES) {
+        for (int i = 0; i < AUTHORITIES.length; i++) {
+            String a = AUTHORITIES[i];
+            if (!trusted(context, a, PACKAGES[i])) continue;
             ContentProviderClient c = context.getContentResolver().acquireUnstableContentProviderClient(a);
             if (c != null) return new Conn(c, a);
         }
         return null;
+    }
+
+    /** Se a autoridade [authority] pertence ao pacote [pkg] e ele é assinado com um certificado do Station-Z. */
+    @SuppressWarnings("deprecation")
+    static boolean trusted(Context context, String authority, String pkg) {
+        try {
+            android.content.pm.PackageManager pm = context.getPackageManager();
+            android.content.pm.ProviderInfo pi = pm.resolveContentProvider(authority, 0);
+            if (pi == null || !pkg.equals(pi.packageName)) return false;
+            android.content.pm.Signature[] sigs;
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                android.content.pm.SigningInfo si =
+                    pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo;
+                if (si == null || si.hasMultipleSigners()) return false;
+                sigs = si.getSigningCertificateHistory();
+            } else {
+                sigs = pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_SIGNATURES).signatures;
+            }
+            if (sigs == null || sigs.length == 0) return false;
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            for (android.content.pm.Signature s : sigs) {
+                StringBuilder hex = new StringBuilder();
+                for (byte b : md.digest(s.toByteArray())) hex.append(String.format("%02x", b));
+                for (String ok : TRUSTED_CERTS) if (ok.contentEquals(hex)) return true;
+            }
+        } catch (Exception e) {
+            Log.i(TAG, "Station-Z não conferido (" + authority + "): " + e.getMessage());
+        }
+        return false;
     }
 
     /**
