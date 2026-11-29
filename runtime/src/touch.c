@@ -8,7 +8,9 @@
  * The look is the agreed mock-up (docs/mockups/touchpad.html): round white pixel-art buttons drawn on 32x32 grids
  * (a 2-pixel ring + a Lucide icon, tools/touch_icons.py) and scaled with nearest filtering; the d-pad is one ring with
  * the same arrow turned to its four sides.
- * What it does not do: tell game from menus (always shown for now), touch on menu items, layout editing.
+ * Which controls show depends on the game's state (screen_mode): the pad in play, a skip button in cut-scenes,
+ * nothing in menus, where gestures stand in (tap = A, swipe = d-pad, two fingers = B).
+ * What it does not do: touch on each menu's items, layout editing.
  */
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengles2.h>
@@ -20,7 +22,7 @@
 
 extern SDL_Window *sk_window;
 
-enum { B_JUMP, B_ATTACK, B_RELIC, B_PREV, B_NEXT, B_ITEMS, B_PAUSE, NB };
+enum { B_JUMP, B_ATTACK, B_RELIC, B_PREV, B_NEXT, B_ITEMS, B_PAUSE, B_SKIP, NB };
 static const struct {
     const uint16_t *icon;
     int pad_button;                       /* SDL_GamepadButton */
@@ -33,7 +35,28 @@ static const struct {
     [B_NEXT] = {ICON_NEXT, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, 64, -28, 18},
     [B_ITEMS] = {ICON_ITEMS, SDL_GAMEPAD_BUTTON_BACK, 56, 112, 22},
     [B_PAUSE] = {ICON_PAUSE, SDL_GAMEPAD_BUTTON_START, 56, -112, 22},
+    [B_SKIP] = {ICON_SKIP, SDL_GAMEPAD_BUTTON_START, 96, -34, -34},
 };
+
+/* What the screen is, from the game's own state machine: the current state is [0xD34070 + 0xC] (read by the game's
+ * getter at 0x4EC930), an index into its table of states at 0xCB0988 (28 bytes each: enum name, name, ..., category
+ * at +0x10, kind at +0x14). Category "Cinematics": a cut-scene, only the skip button. Kind 3 (menus, utilities):
+ * no pad, the screen is touched (gestures for now). Anything else is played: the whole pad. */
+enum { MODE_PLAY, MODE_MENU, MODE_CINEMA };
+static int screen_mode(void) {
+    uint32_t i = R32(0x00D3407Cu);
+    if (i >= 0x1C5u) return MODE_PLAY;
+    uint32_t e = 0x00CB0988u + 28u * i, cat = R32(e + 0x10), kind = R32(e + 0x14);
+    if (cat && !strcmp(STR(cat), "Cinematics")) return MODE_CINEMA;
+    if (kind == 3 || kind == 2 || kind == 5) return MODE_MENU;
+    return MODE_PLAY;
+}
+static int mode = -1;
+static int visible(int b) {
+    if (mode == MODE_CINEMA) return b == B_SKIP;
+    if (mode == MODE_PLAY) return b != B_SKIP;
+    return 0;
+}
 #define DPAD_SIZE 200.0f
 #define DPAD_X 34.0f
 #define DPAD_Y (-30.0f)
@@ -83,15 +106,43 @@ static void dpad_from(float x, float y) {
 static int hit(float x, float y) {
     float cx, cy, r;
     rect_of(DPAD_SIZE, DPAD_X, DPAD_Y, &cx, &cy, &r);
-    if (hypotf(x - cx, y - cy) <= r * 1.25f) return NB;
+    if (mode == MODE_PLAY && hypotf(x - cx, y - cy) <= r * 1.25f) return NB;
     int best = -1;
     float bd = 1e9f;
     for (int b = 0; b < NB; b++) {
+        if (!visible(b)) continue;
         rect_of(BTN[b].size, BTN[b].x, BTN[b].y, &cx, &cy, &r);
         float d = hypotf(x - cx, y - cy);
         if (d <= r * 1.2f && d / r < bd) { bd = d / r; best = b; }
     }
     return best;
+}
+
+/* Menus (until each menu's items are known): a tap confirms (A), a swipe moves the cursor one step (d-pad), a
+ * two-finger tap goes back (B). A press is held a few frames so the game sees it (touch_draw counts them down). */
+static int pulse_button = -1, pulse_frames;
+static void pulse(int button) {
+    if (pulse_button >= 0) set_button(pulse_button, 0);
+    pulse_button = button;
+    pulse_frames = 4;
+    set_button(button, 1);
+}
+static struct { float x, y; int n, down; } gesture;
+static void menu_gesture(const SDL_Event *e, float x, float y) {
+    if (e->type == SDL_EVENT_FINGER_DOWN) {
+        if (!gesture.down) { gesture.x = x; gesture.y = y; gesture.n = 0; }
+        gesture.down++;
+        if (gesture.down > gesture.n) gesture.n = gesture.down;
+        return;
+    }
+    if (e->type == SDL_EVENT_FINGER_MOTION) return;
+    if (--gesture.down > 0) return;                             /* the last finger lifted: decide */
+    gesture.down = 0;
+    float dx = x - gesture.x, dy = y - gesture.y, d = (float)win_h * 0.06f;
+    if (gesture.n >= 2) pulse(SDL_GAMEPAD_BUTTON_EAST);
+    else if (fabsf(dx) < d && fabsf(dy) < d) pulse(SDL_GAMEPAD_BUTTON_SOUTH);
+    else if (fabsf(dy) >= fabsf(dx)) pulse(dy < 0 ? SDL_GAMEPAD_BUTTON_DPAD_UP : SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    else pulse(dx < 0 ? SDL_GAMEPAD_BUTTON_DPAD_LEFT : SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
 }
 
 /* SDL3 finger events (normalised to the window); returns 1 when the event was a touch */
@@ -102,6 +153,7 @@ int touch_event(const SDL_Event *e) {
         e->type != SDL_EVENT_FINGER_CANCELED)
         return 0;
     float x = e->tfinger.x * (float)win_w, y = e->tfinger.y * (float)win_h;
+    if (mode == MODE_MENU) { menu_gesture(e, x, y); return 1; }
     int i = 0;
     while (i < MAXF && !(fingers[i].used && fingers[i].id == e->tfinger.fingerID)) i++;
     if (e->type == SDL_EVENT_FINGER_DOWN) {
@@ -252,6 +304,18 @@ void touch_draw(void);
 void touch_draw(void) {
     if (!enabled || !sk_window) return;
     SDL_GetWindowSizeInPixels(sk_window, &win_w, &win_h);
+    int m = screen_mode();
+    if (m != mode) {                                            /* a new kind of screen: let everything go */
+        for (int b = 0; b < NB; b++) if (pressed[b]) { pressed[b] = 0; set_button(BTN[b].pad_button, 0); }
+        int z[4] = {0};
+        apply_dirs(z);
+        memset(fingers, 0, sizeof fingers);
+        memset(&gesture, 0, sizeof gesture);
+        usf_log("touch: screen mode %d (state %u)\n", m, R32(0x00D3407Cu));
+        mode = m;
+    }
+    if (pulse_button >= 0 && --pulse_frames <= 0) { set_button(pulse_button, 0); pulse_button = -1; }
+    if (mode == MODE_MENU) return;
     /* the game's state */
     GLint program, abuf, ebuf, active, tex, fbo, vp[4], sc[4], bsrc_rgb, bdst_rgb, bsrc_a, bdst_a, beq_rgb, beq_a;
     GLint en[2], size[2], type[2], norm[2], stride[2], vbuf[2];
@@ -296,12 +360,15 @@ void touch_draw(void) {
     glEnableVertexAttribArray(0);
     glEnableVertexAttribArray(1);
     float cx, cy, r;
-    rect_of(DPAD_SIZE, DPAD_X, DPAD_Y, &cx, &cy, &r);
-    quad(tex_dpad, cx, cy, r);
-    static const float off[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
-    for (int k = 0; k < 4; k++)                                 /* same distance from the centre on every side */
-        quad(tex_arrow[k][dirs[k]], cx + off[k][0] * r * 0.62f, cy + off[k][1] * r * 0.62f, r * 14.0f / 48.0f);
+    if (mode == MODE_PLAY) {
+        rect_of(DPAD_SIZE, DPAD_X, DPAD_Y, &cx, &cy, &r);
+        quad(tex_dpad, cx, cy, r);
+        static const float off[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
+        for (int k = 0; k < 4; k++)                             /* same distance from the centre on every side */
+            quad(tex_arrow[k][dirs[k]], cx + off[k][0] * r * 0.62f, cy + off[k][1] * r * 0.62f, r * 14.0f / 48.0f);
+    }
     for (int b = 0; b < NB; b++) {
+        if (!visible(b)) continue;
         rect_of(BTN[b].size, BTN[b].x, BTN[b].y, &cx, &cy, &r);
         quad(tex_btn[b][pressed[b] > 0], cx, cy, r);
     }

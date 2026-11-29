@@ -96,6 +96,16 @@ G(egl_swap_buffers) {
     extern uint32_t sk_frame;
     sk_frame = ++frame;
     wide_screen(c);
+    if (getenv("SK_SCAN") && (frame == 500 || frame % 1000 == 0)) {    /* discovery: who points at the state table */
+        for (uint32_t a = 0x00C8A000u; a < 0x00D3A000u; a += 4) {
+            uint32_t v = R32(a);
+            if (v >= 0x00CAF000u && v <= 0x00CB3ADCu) fprintf(stderr, "scan %u: [%08x] = %08x\n", frame, a, v);
+        }
+        for (uint32_t a = 0x11100000u; a < 0x20000000u; a += 4) {
+            uint32_t v = R32(a);
+            if (v >= 0x00CAF000u && v <= 0x00CB3ADCu && ((v - 0x00CB0A68u) % 0x1Cu) == 0) fprintf(stderr, "scan %u: heap [%08x] = %08x\n", frame, a, v);
+        }
+    }
     void touch_draw(void);
     touch_draw();                                               /* the on-screen gamepad over the game (touch.c) */
     shot(frame);
