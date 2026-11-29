@@ -51,6 +51,9 @@ N(CreateWindow) {                                               /* (title, x, y,
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_WindowFlags f = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
     if (flags & SDL2_WINDOW_FULLSCREEN) f |= SDL_WINDOW_FULLSCREEN;
+#ifdef __ANDROID__
+    f |= SDL_WINDOW_FULLSCREEN;                                 /* a phone has no windowed mode */
+#endif
     if (flags & SDL2_WINDOW_BORDERLESS) f |= SDL_WINDOW_BORDERLESS;
     if ((flags & SDL2_WINDOW_HIDDEN) || g_headless) f |= SDL_WINDOW_HIDDEN;
     if (getenv("SK_WINDOWED")) f &= ~(SDL_WindowFlags)SDL_WINDOW_FULLSCREEN;
@@ -60,7 +63,15 @@ N(CreateWindow) {                                               /* (title, x, y,
     fprintf(stderr, "usf: window %dx%d flags %08x (%s)\n", w, h, flags, ARG(0) ? STR(ARG(0)) : "");
     return sk_window_guest;
 }
-N(DestroyWindow) { (void)c; if (W2H(ARG(0))) { SDL_DestroyWindow(sk_window); sk_window = NULL; } return 0; }
+N(DestroyWindow) {
+    (void)c;
+#ifdef __ANDROID__
+    (void)a;                       /* kept: the game makes a new one when the screen mode changes; it gets this one back */
+#else
+    if (W2H(ARG(0))) { SDL_DestroyWindow(sk_window); sk_window = NULL; }
+#endif
+    return 0;
+}
 N(GetWindowID) { (void)c; return W2H(ARG(0)) ? 1 : 0; }
 N(GetWindowFromID) { (void)c; return ARG(0) == 1 ? sk_window_guest : 0; }
 N(GetWindowFlags) {
@@ -115,6 +126,9 @@ N(SetWindowPosition) {
 N(SetWindowFullscreen) {                                        /* (window, flags): always the desktop's fullscreen */
     (void)c;
     if (!W2H(ARG(0)) || getenv("SK_WINDOWED")) return 0;
+#ifdef __ANDROID__
+    return 0;                                                   /* always fullscreen on a phone */
+#endif
     SDL_SetWindowFullscreenMode(sk_window, NULL);
     return SDL_SetWindowFullscreen(sk_window, ARG(1) != 0) ? 0 : 0xFFFFFFFFu;
 }

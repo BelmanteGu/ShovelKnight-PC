@@ -243,6 +243,10 @@ static void quad(GLuint t, float cx, float cy, float r) {   /* window pixels -> 
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
+/* a new GL context (the game remade its window): our program and textures are gone with the old one */
+void touch_gl_lost(void);
+void touch_gl_lost(void) { prog = 0; }
+
 /* called before every swap (hle_gl.c) */
 void touch_draw(void);
 void touch_draw(void) {

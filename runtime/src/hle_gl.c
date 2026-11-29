@@ -40,6 +40,8 @@ G(egl_create_context) {
     (void)c; (void)a;
     if (!sk_window) { usf_log("eglCreateContext: no window yet\n"); return 0; }
     ctx = SDL_GL_CreateContext(sk_window);
+    void touch_gl_lost(void);
+    touch_gl_lost();                                            /* the touch controls' textures were in the old one */
     if (!ctx) { fprintf(stderr, "usf: GLES context: %s\n", SDL_GetError()); return 0; }
     fprintf(stderr, "usf: GLES %s, %s\n", (const char *)glGetString(GL_VERSION), (const char *)glGetString(GL_RENDERER));
     return 1;
