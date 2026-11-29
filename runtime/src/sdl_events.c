@@ -115,9 +115,35 @@ static int convert(const SDL_Event *s, uint8_t *e) {
     return sk_pad_event(s, e);
 }
 
+/* SK_KEYS=<frame>:<key>[,...]: scripted key presses for tests (a key is held 6 frames; names as SDL3's
+ * SDL_GetKeyFromName: Return, Up, Down, Left, Right, Z, X, Escape...) */
+uint32_t sk_frame;                                              /* frames shown (hle_gl.c) */
+static uint8_t script_held[512];
+static void script_keys(void) {
+    const char *spec = getenv("SK_KEYS");
+    static uint32_t last;
+    if (!spec || sk_frame == last) return;
+    last = sk_frame;
+    for (const char *p = spec; p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : NULL) {
+        unsigned f = 0;
+        char name[32];
+        if (sscanf(p, "%u:%31[^,]", &f, name) != 2) continue;
+        if (sk_frame != f && sk_frame != f + 6) continue;
+        SDL_Keycode k = SDL_GetKeyFromName(name);
+        uint8_t e[SDL2_EVENT_SIZE] = {0};
+        uint32_t t = sk_frame == f ? SDL2_KEYDOWN : SDL2_KEYUP;
+        w32(e, 0, t); w32(e, 8, 1); e[12] = t == SDL2_KEYDOWN;
+        w32(e, 16, (uint32_t)SDL_GetScancodeFromKey(k, NULL)); w32(e, 20, k);
+        script_held[SDL_GetScancodeFromKey(k, NULL) & 511] = t == SDL2_KEYDOWN;
+        push_raw(e);
+        if (getenv("SK_LOG_EVENTS")) fprintf(stderr, "usf: frame %u key %s %s\n", sk_frame, name, t == SDL2_KEYDOWN ? "down" : "up");
+    }
+}
+
 void sk_events_pump(void) {
     SDL_Event s;
     uint8_t e[SDL2_EVENT_SIZE];
+    script_keys();
     while (SDL_PollEvent(&s)) {
         if (!convert(&s, e)) continue;
         if (*(uint32_t *)e == SDL2_WINDOWEVENT && e[12] == SDL2_WE_SIZE_CHANGED) {   /* SDL2 sends RESIZED too */
@@ -129,7 +155,7 @@ void sk_events_pump(void) {
     if (keystate) {
         int n = 0;
         const bool *k = SDL_GetKeyboardState(&n);
-        for (int i = 0; i < n && i < 512; i++) W8(keystate + (uint32_t)i, k[i]);
+        for (int i = 0; i < n && i < 512; i++) W8(keystate + (uint32_t)i, k[i] || script_held[i]);
     }
 }
 

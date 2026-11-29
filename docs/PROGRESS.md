@@ -92,3 +92,12 @@ its four sides; its input is 8-way (a diagonal presses two directions, e.g. down
 | In game, side bars | In game, ultrawide | Name screen (stand-in) |
 |---|---|---|
 | ![](media/mock-touch2-side_play.jpg) | ![](media/mock-touch2-wide_play.jpg) | ![](media/mock-touch2-side_named.jpg) |
+
+## 2026-11-28 — first look at 21:9
+
+`SK_RES=2560x1080` forces the window size; `SK_KEYS=<frame>:<key>,...` presses keys at given frames (tests; the game
+confirms with K on keyboard). At 2560x1080 the game draws its picture centred at its own aspect with black sides: no
+stretching, and no wider view (menus, profile select and the story intro checked; a stage not reached yet in a
+60 s run).
+
+![21:9 window, profile select](media/m3-uw-2560x1080-profile.jpg)

@@ -72,7 +72,9 @@ static void shot(uint32_t frame) {
 G(egl_swap_buffers) {
     (void)c; (void)a;
     static uint32_t frame;
-    shot(++frame);
+    extern uint32_t sk_frame;
+    sk_frame = ++frame;
+    shot(frame);
     if (frame % 300 == 0 && getenv("SK_FPS")) {                /* SK_FPS=1: frames per second every 300 frames */
         static uint64_t t0;
         uint64_t t = SDL_GetTicks();

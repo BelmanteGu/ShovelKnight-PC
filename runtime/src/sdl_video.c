@@ -40,6 +40,8 @@ N(CreateWindow) {                                               /* (title, x, y,
     (void)c;
     uint32_t flags = ARG(5);
     int w = (int)ARG(3), h = (int)ARG(4);
+    const char *res = getenv("SK_RES");                         /* SK_RES=WxH: the window size, whatever the game asks */
+    if (res) sscanf(res, "%dx%d", &w, &h);
     if (sk_window) { usf_log("SDL_CreateWindow: a second window (ignored)\n"); return sk_window_guest; }
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
