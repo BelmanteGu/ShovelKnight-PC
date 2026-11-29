@@ -116,3 +116,16 @@ stretching, and no wider view (menus, profile select and the story intro checked
   to the shell user, and the app could not read `fmodex.dll` at first). A launcher that imports the copy comes later.
 - It boots like on Linux: FMOD with SDL3's audio (low-latency output), the title screen. No touch controls yet: for
   now it needs a gamepad.
+
+## 2026-11-29 — the on-screen gamepad
+
+![the touch controls drawn over the game (PC test, SK_TOUCH=1)](media/m5-touch-pad-pc.png)
+
+`runtime/src/touch.c`: an SDL3 **virtual gamepad** is attached at `SDL_Init`, so the game sees a normal controller
+and its own bindings apply (A jump, X attack, Y relic, L/R switch relics, Start pause, Back items). Fingers (SDL3
+finger events, every touch device) press its buttons; the d-pad takes 8 directions from the finger's angle (a
+diagonal presses two) and follows the finger. The controls are drawn before each swap with their own GLES program,
+in the agreed look: round white pixel-art buttons (32x32 grids: a ring + a Lucide icon from
+`tools/touch_icons.py` → `runtime/src/touch_icons.h`, nearest filtering), the d-pad's arrow turned to its four sides.
+The game's GL state is saved and put back around it. On Android it is always on (`SK_NO_TOUCH` to hide); on the PC
+`SK_TOUCH=1` turns it on with the mouse as a finger. Still to do: hide it in menus, tap menu items, the name screen.

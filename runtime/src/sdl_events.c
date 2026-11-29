@@ -144,7 +144,9 @@ void sk_events_pump(void) {
     SDL_Event s;
     uint8_t e[SDL2_EVENT_SIZE];
     script_keys();
+    int touch_event(const SDL_Event *e);
     while (SDL_PollEvent(&s)) {
+        if (touch_event(&s)) continue;                         /* fingers drive the on-screen gamepad (touch.c) */
         if (!convert(&s, e)) continue;
         if (*(uint32_t *)e == SDL2_WINDOWEVENT && e[12] == SDL2_WE_SIZE_CHANGED) {   /* SDL2 sends RESIZED too */
             deliver(e);

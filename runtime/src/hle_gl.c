@@ -74,6 +74,8 @@ G(egl_swap_buffers) {
     static uint32_t frame;
     extern uint32_t sk_frame;
     sk_frame = ++frame;
+    void touch_draw(void);
+    touch_draw();                                               /* the on-screen gamepad over the game (touch.c) */
     shot(frame);
     if (frame % 300 == 0 && getenv("SK_FPS")) {                /* SK_FPS=1: frames per second every 300 frames */
         static uint64_t t0;

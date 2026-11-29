@@ -48,6 +48,8 @@ N(Init) {
     if (f & (SDL2_INIT_JOYSTICK | SDL2_INIT_GAMECONTROLLER)) g |= SDL_INIT_GAMEPAD;
     if (f & SDL2_INIT_HAPTIC) g |= SDL_INIT_HAPTIC;
     if (!SDL_Init(g)) { fprintf(stderr, "usf: SDL_Init(%x): %s\n", f, SDL_GetError()); return 0xFFFFFFFFu; }
+    static int touch_ready;
+    if (!touch_ready) { void touch_init(void); touch_ready = 1; touch_init(); }   /* the virtual gamepad (touch.c) */
     return 0;
 }
 N(InitSubSystem) { return n_SDL_Init(c, a); }

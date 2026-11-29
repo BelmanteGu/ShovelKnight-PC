@@ -1,0 +1,326 @@
+/* The on-screen gamepad (Android; SK_TOUCH=1 on the PC, with the mouse as a finger).
+ *
+ * What it does: an SDL3 virtual gamepad is attached at SDL_Init, so the game finds a controller like any other (its
+ * own bindings apply: A jump, X attack, Y relic, L/R, Start, Back for the items). Fingers (SDL3 finger events, every
+ * touch device) press its buttons: a finger that lands on a button holds it until it lifts; a finger on the d-pad
+ * presses one of 8 directions from its angle (a diagonal presses two) and follows the finger. Every frame, before the
+ * swap, the controls are drawn over the game with their own GLES program, and the game's GL state is put back.
+ * The look is the agreed mock-up (docs/mockups/touchpad.html): round white pixel-art buttons drawn on 32x32 grids
+ * (a 2-pixel ring + a Lucide icon, tools/touch_icons.py) and scaled with nearest filtering; the d-pad is one ring with
+ * the same arrow turned to its four sides.
+ * What it does not do: tell game from menus (always shown for now), touch on menu items, layout editing.
+ */
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_opengles2.h>
+#include <math.h>
+#include <string.h>
+
+#include "hle.h"
+#include "touch_icons.h"
+
+extern SDL_Window *sk_window;
+
+enum { B_JUMP, B_ATTACK, B_RELIC, B_PREV, B_NEXT, B_ITEMS, B_PAUSE, NB };
+static const struct {
+    const uint16_t *icon;
+    int pad_button;                       /* SDL_GamepadButton */
+    float size, x, y;                     /* mock-up units (a 540-high screen); x < 0 from the right, y < 0 from the bottom */
+} BTN[NB] = {
+    [B_JUMP] = {ICON_JUMP, SDL_GAMEPAD_BUTTON_SOUTH, 104, -30, -30},
+    [B_ATTACK] = {ICON_ATTACK, SDL_GAMEPAD_BUTTON_WEST, 92, -150, -24},
+    [B_RELIC] = {ICON_RELIC, SDL_GAMEPAD_BUTTON_NORTH, 72, -138, -142},
+    [B_PREV] = {ICON_PREV, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, 64, 28, 18},
+    [B_NEXT] = {ICON_NEXT, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, 64, -28, 18},
+    [B_ITEMS] = {ICON_ITEMS, SDL_GAMEPAD_BUTTON_BACK, 56, 112, 22},
+    [B_PAUSE] = {ICON_PAUSE, SDL_GAMEPAD_BUTTON_START, 56, -112, 22},
+};
+#define DPAD_SIZE 200.0f
+#define DPAD_X 34.0f
+#define DPAD_Y (-30.0f)
+static const int DIR_BTN[4] = {SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_DOWN,
+                               SDL_GAMEPAD_BUTTON_DPAD_LEFT};
+
+static int enabled;
+static SDL_Joystick *vjoy;
+static float alpha = 0.85f, scale = 1.0f;
+
+/* fingers: which control each one holds (-1 none, NB = the d-pad) */
+#define MAXF 10
+static struct { SDL_FingerID id; int used, ctl; } fingers[MAXF];
+static int pressed[NB], dirs[4];
+
+/* ---- layout (window pixels) ---- */
+static int win_w, win_h;
+static void rect_of(float size, float x, float y, float *cx, float *cy, float *r) {
+    float u = (float)win_h / 540.0f, s = size * u * scale;
+    float left = x >= 0 ? x * u : (float)win_w + x * u - s, top = y >= 0 ? y * u : (float)win_h + y * u - s;
+    *cx = left + s / 2;
+    *cy = top + s / 2;
+    *r = s / 2;
+}
+
+/* ---- input ---- */
+static void set_button(int b, int down) {
+    if (vjoy) SDL_SetJoystickVirtualButton(vjoy, b, down);
+}
+static void apply_dirs(const int d[4]) {
+    for (int k = 0; k < 4; k++)
+        if (d[k] != dirs[k]) { dirs[k] = d[k]; set_button(DIR_BTN[k], d[k]); }
+}
+static void dpad_from(float x, float y) {
+    float cx, cy, r;
+    rect_of(DPAD_SIZE, DPAD_X, DPAD_Y, &cx, &cy, &r);
+    float dx = x - cx, dy = y - cy;
+    int d[4] = {0};
+    if (hypotf(dx, dy) > r * 0.12f) {
+        int s = (int)lroundf(atan2f(dy, dx) / (float)(M_PI / 4));          /* -4..4: 0 right, 2 down, -2 up */
+        static const int m[9][4] = {{0, 0, 0, 1}, {1, 0, 0, 1}, {1, 0, 0, 0}, {1, 1, 0, 0}, {0, 1, 0, 0},
+                                    {0, 1, 1, 0}, {0, 0, 1, 0}, {0, 0, 1, 1}, {0, 0, 0, 1}};
+        memcpy(d, m[s + 4], sizeof d);
+    }
+    apply_dirs(d);
+}
+static int hit(float x, float y) {
+    float cx, cy, r;
+    rect_of(DPAD_SIZE, DPAD_X, DPAD_Y, &cx, &cy, &r);
+    if (hypotf(x - cx, y - cy) <= r * 1.25f) return NB;
+    int best = -1;
+    float bd = 1e9f;
+    for (int b = 0; b < NB; b++) {
+        rect_of(BTN[b].size, BTN[b].x, BTN[b].y, &cx, &cy, &r);
+        float d = hypotf(x - cx, y - cy);
+        if (d <= r * 1.2f && d / r < bd) { bd = d / r; best = b; }
+    }
+    return best;
+}
+
+/* SDL3 finger events (normalised to the window); returns 1 when the event was a touch */
+int touch_event(const SDL_Event *e);
+int touch_event(const SDL_Event *e) {
+    if (!enabled) return 0;
+    if (e->type != SDL_EVENT_FINGER_DOWN && e->type != SDL_EVENT_FINGER_MOTION && e->type != SDL_EVENT_FINGER_UP &&
+        e->type != SDL_EVENT_FINGER_CANCELED)
+        return 0;
+    float x = e->tfinger.x * (float)win_w, y = e->tfinger.y * (float)win_h;
+    int i = 0;
+    while (i < MAXF && !(fingers[i].used && fingers[i].id == e->tfinger.fingerID)) i++;
+    if (e->type == SDL_EVENT_FINGER_DOWN) {
+        if (i < MAXF) return 1;
+        for (i = 0; i < MAXF && fingers[i].used; i++) {}
+        if (i == MAXF) return 1;
+        int c = hit(x, y);
+        fingers[i].used = 1;
+        fingers[i].id = e->tfinger.fingerID;
+        fingers[i].ctl = c;
+        if (c == NB) dpad_from(x, y);
+        else if (c >= 0 && !pressed[c]++) set_button(BTN[c].pad_button, 1);
+        return 1;
+    }
+    if (i == MAXF) return 1;
+    if (e->type == SDL_EVENT_FINGER_MOTION) {
+        if (fingers[i].ctl == NB) dpad_from(x, y);
+        return 1;
+    }
+    int c = fingers[i].ctl;                                    /* up / cancelled */
+    fingers[i].used = 0;
+    if (c == NB) { int z[4] = {0}; apply_dirs(z); }
+    else if (c >= 0 && pressed[c] && !--pressed[c]) set_button(BTN[c].pad_button, 0);
+    return 1;
+}
+
+/* ---- the controller ---- */
+void touch_init(void);
+void touch_init(void) {
+#ifdef __ANDROID__
+    enabled = !getenv("SK_NO_TOUCH");
+#else
+    enabled = getenv("SK_TOUCH") != NULL;
+#endif
+    if (!enabled) return;
+    if (getenv("SK_TOUCH_ALPHA")) alpha = (float)atof(getenv("SK_TOUCH_ALPHA"));
+    if (getenv("SK_TOUCH_SIZE")) scale = (float)atof(getenv("SK_TOUCH_SIZE"));
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");             /* a finger is not also a mouse click */
+#ifndef __ANDROID__
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");             /* PC test: the mouse is a finger */
+#endif
+    SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    SDL_VirtualJoystickDesc d;
+    SDL_INIT_INTERFACE(&d);
+    d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    d.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    d.button_mask = (1u << SDL_GAMEPAD_BUTTON_COUNT) - 1;
+    d.axis_mask = (1u << SDL_GAMEPAD_AXIS_COUNT) - 1;
+    d.name = "Touch controls";
+    SDL_JoystickID id = SDL_AttachVirtualJoystick(&d);
+    vjoy = id ? SDL_OpenJoystick(id) : NULL;
+    fprintf(stderr, "usf: touch controls %s\n", vjoy ? "on (virtual gamepad)" : SDL_GetError());
+}
+
+/* ---- drawing ---- */
+static GLuint prog, tex_btn[NB][2], tex_dpad, tex_arrow[4][2];
+static GLint u_alpha;
+
+static void disc(uint8_t *px, int n, int on) {               /* the ring and the inside, RGBA */
+    float r = (float)n / 2 - 0.5f, c = ((float)n - 1) / 2;
+    for (int y = 0; y < n; y++)
+        for (int x = 0; x < n; x++) {
+            float d = hypotf((float)x - c, (float)y - c);
+            uint8_t *p = px + 4 * (y * n + x);
+            if (d <= r && d > r - 2.2f) { p[0] = p[1] = p[2] = p[3] = 255; }
+            else if (d <= r - 2.2f) {
+                if (on) { p[0] = p[1] = p[2] = p[3] = 255; }
+                else { p[0] = 10; p[1] = 12; p[2] = 30; p[3] = 140; }
+            }
+        }
+}
+static void icon_on(uint8_t *px, int n, const uint16_t *rows, int in, int ox, int oy, int rot, int dark) {
+    for (int y = 0; y < in; y++)
+        for (int x = 0; x < in; x++) {
+            if (!(rows[y] >> x & 1)) continue;
+            int tx = x, ty = y;                                 /* turned by rot quarter turns, clockwise */
+            for (int k = 0; k < rot; k++) { int t = tx; tx = in - 1 - ty; ty = t; }
+            uint8_t *p = px + 4 * ((oy + ty) * n + ox + tx);
+            p[0] = p[1] = p[2] = dark ? 11 : 255;
+            p[3] = 255;
+        }
+}
+static GLuint upload(const uint8_t *px, int n) {
+    GLuint t;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, n, n, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return t;
+}
+static GLuint shader(GLenum kind, const char *src) {
+    GLuint s = glCreateShader(kind);
+    glShaderSource(s, 1, &src, NULL);
+    glCompileShader(s);
+    return s;
+}
+static void make_gl(void) {
+    prog = glCreateProgram();
+    glAttachShader(prog, shader(GL_VERTEX_SHADER, "attribute vec2 p; attribute vec2 t; varying vec2 v;"
+                                                  "void main() { v = t; gl_Position = vec4(p, 0.0, 1.0); }"));
+    glAttachShader(prog, shader(GL_FRAGMENT_SHADER, "precision mediump float; varying vec2 v; uniform sampler2D s;"
+                                                    "uniform float a; void main() { gl_FragColor = texture2D(s, v) * a; }"));
+    glBindAttribLocation(prog, 0, "p");
+    glBindAttribLocation(prog, 1, "t");
+    glLinkProgram(prog);
+    u_alpha = glGetUniformLocation(prog, "a");
+    uint8_t px[48 * 48 * 4];
+    for (int b = 0; b < NB; b++)
+        for (int on = 0; on < 2; on++) {
+            memset(px, 0, sizeof px);
+            disc(px, 32, on);
+            icon_on(px, 32, BTN[b].icon, 16, 8, 8, 0, on);
+            tex_btn[b][on] = upload(px, 32);
+        }
+    memset(px, 0, sizeof px);
+    disc(px, 48, 0);
+    for (int y = 22; y < 26; y++)
+        for (int x = 22; x < 26; x++) memset(px + 4 * (y * 48 + x), 255, 4);
+    tex_dpad = upload(px, 48);
+    for (int k = 0; k < 4; k++)
+        for (int on = 0; on < 2; on++) {
+            memset(px, 0, sizeof px);
+            if (on) disc(px, 14, 1);
+            icon_on(px, 14, ICON_ARROW, ICON_ARROW_N, 1, 1, k, on);
+            tex_arrow[k][on] = upload(px, 14);
+        }
+}
+static void quad(GLuint t, float cx, float cy, float r) {   /* window pixels -> clip space */
+    float x0 = (cx - r) / (float)win_w * 2 - 1, x1 = (cx + r) / (float)win_w * 2 - 1;
+    float y0 = 1 - (cy - r) / (float)win_h * 2, y1 = 1 - (cy + r) / (float)win_h * 2;
+    const float v[] = {x0, y0, 0, 0, x1, y0, 1, 0, x0, y1, 0, 1, x1, y1, 1, 1};
+    glBindTexture(GL_TEXTURE_2D, t);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 16, v);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 16, v + 2);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+/* called before every swap (hle_gl.c) */
+void touch_draw(void);
+void touch_draw(void) {
+    if (!enabled || !sk_window) return;
+    SDL_GetWindowSizeInPixels(sk_window, &win_w, &win_h);
+    /* the game's state */
+    GLint program, abuf, ebuf, active, tex, fbo, vp[4], sc[4], bsrc_rgb, bdst_rgb, bsrc_a, bdst_a, beq_rgb, beq_a;
+    GLint en[2], size[2], type[2], norm[2], stride[2], vbuf[2];
+    GLboolean mask[4], blend, scissor, depth, stencil, cull;
+    void *ptr[2];
+    glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &abuf);
+    glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &ebuf);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
+    glGetIntegerv(GL_VIEWPORT, vp);
+    glGetIntegerv(GL_SCISSOR_BOX, sc);
+    glGetIntegerv(GL_BLEND_SRC_RGB, &bsrc_rgb); glGetIntegerv(GL_BLEND_DST_RGB, &bdst_rgb);
+    glGetIntegerv(GL_BLEND_SRC_ALPHA, &bsrc_a); glGetIntegerv(GL_BLEND_DST_ALPHA, &bdst_a);
+    glGetIntegerv(GL_BLEND_EQUATION_RGB, &beq_rgb); glGetIntegerv(GL_BLEND_EQUATION_ALPHA, &beq_a);
+    glGetBooleanv(GL_COLOR_WRITEMASK, mask);
+    blend = glIsEnabled(GL_BLEND); scissor = glIsEnabled(GL_SCISSOR_TEST); depth = glIsEnabled(GL_DEPTH_TEST);
+    stencil = glIsEnabled(GL_STENCIL_TEST); cull = glIsEnabled(GL_CULL_FACE);
+    for (int i = 0; i < 2; i++) {
+        glGetVertexAttribiv((GLuint)i, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &en[i]);
+        glGetVertexAttribiv((GLuint)i, GL_VERTEX_ATTRIB_ARRAY_SIZE, &size[i]);
+        glGetVertexAttribiv((GLuint)i, GL_VERTEX_ATTRIB_ARRAY_TYPE, &type[i]);
+        glGetVertexAttribiv((GLuint)i, GL_VERTEX_ATTRIB_ARRAY_NORMALIZED, &norm[i]);
+        glGetVertexAttribiv((GLuint)i, GL_VERTEX_ATTRIB_ARRAY_STRIDE, &stride[i]);
+        glGetVertexAttribiv((GLuint)i, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &vbuf[i]);
+        glGetVertexAttribPointerv((GLuint)i, GL_VERTEX_ATTRIB_ARRAY_POINTER, &ptr[i]);
+    }
+    /* ours */
+    if (!prog) make_gl();
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, win_w, win_h);
+    glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    glBlendEquation(GL_FUNC_ADD);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColorMask(1, 1, 1, 1);
+    glUseProgram(prog);
+    glUniform1f(u_alpha, alpha);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+    float cx, cy, r;
+    rect_of(DPAD_SIZE, DPAD_X, DPAD_Y, &cx, &cy, &r);
+    quad(tex_dpad, cx, cy, r);
+    static const float off[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
+    for (int k = 0; k < 4; k++)                                 /* same distance from the centre on every side */
+        quad(tex_arrow[k][dirs[k]], cx + off[k][0] * r * 0.62f, cy + off[k][1] * r * 0.62f, r * 14.0f / 48.0f);
+    for (int b = 0; b < NB; b++) {
+        rect_of(BTN[b].size, BTN[b].x, BTN[b].y, &cx, &cy, &r);
+        quad(tex_btn[b][pressed[b] > 0], cx, cy, r);
+    }
+    /* the game's state back */
+    for (int i = 0; i < 2; i++) {
+        glBindBuffer(GL_ARRAY_BUFFER, (GLuint)vbuf[i]);
+        glVertexAttribPointer((GLuint)i, size[i], (GLenum)type[i], (GLboolean)norm[i], stride[i], ptr[i]);
+        if (en[i]) glEnableVertexAttribArray((GLuint)i); else glDisableVertexAttribArray((GLuint)i);
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, (GLuint)abuf);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, (GLuint)ebuf);
+    glUseProgram((GLuint)program);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tex);
+    glActiveTexture((GLenum)active);
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fbo);
+    glViewport(vp[0], vp[1], vp[2], vp[3]);
+    glScissor(sc[0], sc[1], sc[2], sc[3]);
+    glBlendEquationSeparate((GLenum)beq_rgb, (GLenum)beq_a);
+    glBlendFuncSeparate((GLenum)bsrc_rgb, (GLenum)bdst_rgb, (GLenum)bsrc_a, (GLenum)bdst_a);
+    glColorMask(mask[0], mask[1], mask[2], mask[3]);
+    if (blend) glEnable(GL_BLEND); else glDisable(GL_BLEND);
+    if (scissor) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
+    if (depth) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
+    if (stencil) glEnable(GL_STENCIL_TEST); else glDisable(GL_STENCIL_TEST);
+    if (cull) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
+}
