@@ -144,6 +144,7 @@ void sk_events_pump(void) {
     SDL_Event s;
     uint8_t e[SDL2_EVENT_SIZE];
     script_keys();
+    SDL_UpdateGamepads();          /* the game turns gamepad events off and polls: SDL3 then updates pads only here */
     int touch_event(const SDL_Event *e);
     while (SDL_PollEvent(&s)) {
         if (touch_event(&s)) continue;                         /* fingers drive the on-screen gamepad (touch.c) */

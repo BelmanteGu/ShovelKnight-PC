@@ -9,7 +9,8 @@
  * (a 2-pixel ring + a Lucide icon, tools/touch_icons.py) and scaled with nearest filtering; the d-pad is one ring with
  * the same arrow turned to its four sides.
  * Which controls show depends on the game's state (screen_mode): the pad in play, a skip button in cut-scenes,
- * nothing in menus, where gestures stand in (tap = A, swipe = d-pad, two fingers = B).
+ * nothing in menus: a tap walks the game's cursor to the touched item and confirms it (menu_touch.c), a swipe moves
+ * it one step, two fingers go back (B).
  * What it does not do: touch on each menu's items, layout editing.
  */
 #include <SDL3/SDL.h>
@@ -84,7 +85,12 @@ static void rect_of(float size, float x, float y, float *cx, float *cy, float *r
 
 /* ---- input ---- */
 static void set_button(int b, int down) {
-    if (vjoy) SDL_SetJoystickVirtualButton(vjoy, b, down);
+    if (!vjoy) return;
+    bool ok = SDL_SetJoystickVirtualButton(vjoy, b, down);
+    if (getenv("SK_LOG_EVENTS")) {
+        SDL_UpdateJoysticks();
+        fprintf(stderr, "usf: vbutton %d=%d ok %d -> reads %d (%s)\n", b, down, ok, SDL_GetJoystickButton(vjoy, b), ok ? "" : SDL_GetError());
+    }
 }
 static void apply_dirs(const int d[4]) {
     for (int k = 0; k < 4; k++)
@@ -127,6 +133,11 @@ static void pulse(int button) {
     pulse_frames = 4;
     set_button(button, 1);
 }
+void touch_pulse(int button);
+void touch_pulse(int button) { pulse(button); }                /* menu_touch.c */
+void menu_touch_tap(float x, float y);
+int menu_touch_busy(void);
+void menu_touch_frame(int w, int h);
 static struct { float x, y; int n, down; } gesture;
 static void menu_gesture(const SDL_Event *e, float x, float y) {
     if (e->type == SDL_EVENT_FINGER_DOWN) {
@@ -140,7 +151,7 @@ static void menu_gesture(const SDL_Event *e, float x, float y) {
     gesture.down = 0;
     float dx = x - gesture.x, dy = y - gesture.y, d = (float)win_h * 0.06f;
     if (gesture.n >= 2) pulse(SDL_GAMEPAD_BUTTON_EAST);
-    else if (fabsf(dx) < d && fabsf(dy) < d) pulse(SDL_GAMEPAD_BUTTON_SOUTH);
+    else if (fabsf(dx) < d && fabsf(dy) < d) { if (!menu_touch_busy()) menu_touch_tap(x, y); }   /* walk the cursor there */
     else if (fabsf(dy) >= fabsf(dx)) pulse(dy < 0 ? SDL_GAMEPAD_BUTTON_DPAD_UP : SDL_GAMEPAD_BUTTON_DPAD_DOWN);
     else pulse(dx < 0 ? SDL_GAMEPAD_BUTTON_DPAD_LEFT : SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
 }
@@ -195,6 +206,7 @@ void touch_init(void) {
 #ifndef __ANDROID__
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");             /* PC test: the mouse is a finger */
 #endif
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");   /* the virtual pad counts even unfocused (tests) */
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
     SDL_VirtualJoystickDesc d;
     SDL_INIT_INTERFACE(&d);
@@ -315,7 +327,17 @@ void touch_draw(void) {
         mode = m;
     }
     if (pulse_button >= 0 && --pulse_frames <= 0) { set_button(pulse_button, 0); pulse_button = -1; }
-    if (mode == MODE_MENU) return;
+    {   /* SK_TAP=<frame>:<x>,<y> (fractions of the window): a simulated tap, for tests on the PC */
+        static uint32_t f;
+        unsigned at = 0;
+        float x, y;
+        f++;
+        if (getenv("SK_TAP") && sscanf(getenv("SK_TAP"), "%u:%f,%f", &at, &x, &y) == 3 && at == f && mode == MODE_MENU) {
+            fprintf(stderr, "usf: test tap %.2f,%.2f\n", x, y);
+            menu_touch_tap(x * (float)win_w, y * (float)win_h);
+        }
+    }
+    if (mode == MODE_MENU) { if (pulse_button < 0) menu_touch_frame(win_w, win_h); return; }
     /* the game's state */
     GLint program, abuf, ebuf, active, tex, fbo, vp[4], sc[4], bsrc_rgb, bdst_rgb, bsrc_a, bdst_a, beq_rgb, beq_a;
     GLint en[2], size[2], type[2], norm[2], stride[2], vbuf[2];

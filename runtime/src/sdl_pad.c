@@ -82,14 +82,21 @@ N(GameControllerOpen) {
 N(GameControllerClose) { (void)c; int s = slot_of(ARG(0)); if (s >= 0) { SDL_CloseGamepad(pads[s].pad); pads[s].pad = NULL; } return 0; }
 N(GameControllerGetAttached) { (void)c; int s = slot_of(ARG(0)); return s >= 0 && SDL_GamepadConnected(pads[s].pad); }
 N(GameControllerGetAxis) { (void)c; int s = slot_of(ARG(0)); return s >= 0 ? (uint32_t)(int32_t)SDL_GetGamepadAxis(pads[s].pad, (SDL_GamepadAxis)ARG(1)) : 0; }
-N(GameControllerGetButton) { (void)c; int s = slot_of(ARG(0)); return s >= 0 && SDL_GetGamepadButton(pads[s].pad, (SDL_GamepadButton)ARG(1)); }
+uint32_t pad_dbg_calls, pad_dbg_on;                                /* SK_LOG_EVENTS: how the game reads pads */
+N(GameControllerGetButton) {
+    (void)c;
+    int s = slot_of(ARG(0)), r = s >= 0 && SDL_GetGamepadButton(pads[s].pad, (SDL_GamepadButton)ARG(1));
+    pad_dbg_calls++;
+    if (r) pad_dbg_on++;
+    return (uint32_t)r;
+}
 N(GameControllerGetJoystick) { (void)c; return slot_of(ARG(0)) >= 0 ? ARG(0) : 0; }
 N(GameControllerName) { (void)c; int s = slot_of(ARG(0)); return name_string(s >= 0 ? SDL_GetGamepadName(pads[s].pad) : NULL); }
 N(GameControllerFromInstanceID) { (void)c; for (int i = 0; i < MAXPAD; i++) if (pads[i].pad && pads[i].id == ARG(0)) return pads[i].guest; return 0; }
 N(JoystickInstanceID) { (void)c; int s = slot_of(ARG(0)); return s >= 0 ? pads[s].id : 0xFFFFFFFFu; }
 N(GameControllerAddMapping) { (void)c; (void)a; return 1; }
 N(GameControllerUpdate) { (void)c; (void)a; SDL_UpdateGamepads(); return 0; }
-N(GameControllerEventState) { (void)c; if ((int)ARG(0) >= 0) SDL_SetGamepadEventsEnabled(ARG(0) != 0); return SDL_GamepadEventsEnabled(); }
+N(GameControllerEventState) { (void)c; if (getenv("SK_LOG_EVENTS")) fprintf(stderr, "usf: GameControllerEventState(%d)\n", (int)ARG(0)); if ((int)ARG(0) >= 0) SDL_SetGamepadEventsEnabled(ARG(0) != 0); return SDL_GamepadEventsEnabled(); }
 N(JoystickEventState) { (void)c; if ((int)ARG(0) >= 0) SDL_SetJoystickEventsEnabled(ARG(0) != 0); return SDL_JoystickEventsEnabled(); }
 N(LockJoysticks) { (void)c; (void)a; return 0; }
 N(UnlockJoysticks) { (void)c; (void)a; return 0; }

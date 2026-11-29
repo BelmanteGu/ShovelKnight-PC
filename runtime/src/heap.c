@@ -24,6 +24,8 @@
 static pthread_mutex_t heap_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t bins[NBINS];
 static uint32_t top;                    /* first never-used address */
+uint32_t heap_top(void);
+uint32_t heap_top(void) { return top; }   /* research tools (SK_SNAP, hle_gl.c) */
 
 static int bin_of(uint32_t size) {
     int b = 0;

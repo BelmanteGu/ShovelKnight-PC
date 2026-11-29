@@ -12,6 +12,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengles2.h>
 #include <stdlib.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <string.h>
 
@@ -154,6 +155,66 @@ G(egl_swap_buffers) {
     extern uint32_t sk_frame;
     sk_frame = ++frame;
     wide_screen(c);
+    {   /* SK_FINDSEL=<f0>,<f1>,<f2>: research. The heap is copied at f0, compared at f1 (dwords 0 -> 1) and f2
+         * (-> 2): what is left is a menu's selection index; the watch is armed on the first one (a Down key between
+         * each, from SK_KEYS, and one more after f2 to trip it). */
+        static uint32_t *snap, *cand, ncand, top0;
+        unsigned f0, f1, f2;
+        const char *fs = getenv("SK_FINDSEL");
+        if (fs && sscanf(fs, "%u,%u,%u", &f0, &f1, &f2) == 3) {
+            uint32_t heap_top(void);
+            if (frame == f0) {
+                top0 = heap_top();
+                snap = malloc(top0 - 0x11100000u);
+                memcpy(snap, HOST(0x11100000u), top0 - 0x11100000u);
+            } else if (frame == f1 && snap) {
+                cand = malloc(4 * 4096);
+                for (uint32_t i = 0; i < (top0 - 0x11100000u) / 4 && ncand < 4096; i++)
+                    if (snap[i] == 0 && R32(0x11100000u + 4 * i) == 1) cand[ncand++] = 0x11100000u + 4 * i;
+                fprintf(stderr, "usf: findsel %u candidates 0->1\n", ncand);
+            } else if (frame == f2 && cand) {
+                uint32_t k = 0;
+                for (uint32_t i = 0; i < ncand; i++)
+                    if (R32(cand[i]) == 2) { fprintf(stderr, "usf: findsel index at %08x\n", cand[i]); if (!k++) {
+                        extern uint32_t usf_watch_page, usf_watch_addr;
+                        usf_watch_addr = cand[i];
+                        usf_watch_page = cand[i] & ~0xFFFu;
+                        mprotect(HOST(usf_watch_page), 4096, PROT_READ);
+                    } }
+            }
+        }
+    }
+    {   /* a watch tripped by a neighbour on its page is armed again each frame (process.c) */
+        extern uint32_t usf_watch_page, usf_watch_rearm;
+        if (usf_watch_rearm && usf_watch_page) { usf_watch_rearm = 0; mprotect(HOST(usf_watch_page), 4096, PROT_READ); }
+    }
+    {   /* SK_WATCH=<frame>:<guest address>: the first write to that page after that frame is reported (process.c) */
+        const char *w = getenv("SK_WATCH");
+        unsigned f = 0, addr = 0;
+        if (w && sscanf(w, "%u:%x", &f, &addr) == 2 && f == frame) {
+            extern uint32_t usf_watch_page;
+            usf_watch_page = addr & ~0xFFFu;
+            fprintf(stderr, "usf: watch %08x armed (value %u)\n", addr, R32(addr));
+            mprotect(HOST(usf_watch_page), 4096, PROT_READ);
+        }
+    }
+    {   /* SK_SNAP=<frame>:<file>,...: the game's data and heap (0xC8A000.., 0x11100000..top) written raw, for research */
+        const char *sp = getenv("SK_SNAP");
+        for (const char *p = sp; p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : NULL) {
+            unsigned f = 0;
+            char path[512];
+            if (sscanf(p, "%u:%511[^,]", &f, path) != 2 || f != frame) continue;
+            uint32_t heap_top(void), t = heap_top();
+            FILE *o = fopen(path, "wb");
+            if (!o) continue;
+            uint32_t hd[4] = {0x00C8A000u, 0x00D3A000u, 0x11100000u, t};
+            fwrite(hd, 4, 4, o);
+            fwrite(HOST(0x00C8A000u), 1, 0x00D3A000u - 0x00C8A000u, o);
+            fwrite(HOST(0x11100000u), 1, t - 0x11100000u, o);
+            fclose(o);
+            fprintf(stderr, "usf: snapshot frame %u -> %s (heap to %08x)\n", frame, path, t);
+        }
+    }
     if (getenv("SK_SCAN") && (frame == 500 || frame % 1000 == 0)) {    /* discovery: who points at the state table */
         for (uint32_t a = 0x00C8A000u; a < 0x00D3A000u; a += 4) {
             uint32_t v = R32(a);

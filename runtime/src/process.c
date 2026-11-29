@@ -386,7 +386,49 @@ static _Unwind_Reason_Code frame_cb(struct _Unwind_Context *ctx, void *arg) {
 /* A fault: written to stderr (logcat on Android) and to <data>/crash.txt with the native pc, the lifted function it
  * is in (f_<guest address>) and the stack; then Android's own handler runs (tombstone, "app crashed" record).
  * A fault after the player closed the window (g_quitting) ends the process normally, with a note. */
+/* Research: a write watch on one guest page (usf_watch, from SK_WATCH in hle_gl.c). The first write to it faults here:
+ * the writer (a lifted function, by name) and the guest address are printed, the page is made writable again and
+ * the write goes on. */
+uint32_t usf_watch_page, usf_watch_addr, usf_watch_rearm;
+static int watch_hit(siginfo_t *si, void *uc_) {
+    if (!usf_watch_page || !si) return 0;
+    uintptr_t a = (uintptr_t)si->si_addr;
+    if (a < (uintptr_t)HOST(usf_watch_page) || a >= (uintptr_t)HOST(usf_watch_page) + 4096) return 0;
+    if (usf_watch_addr && (uint32_t)(a - (uintptr_t)usf_mem) != usf_watch_addr) {   /* a neighbour: let this one write */
+        mprotect(HOST(usf_watch_page), 4096, PROT_READ | PROT_WRITE);
+#if defined(__x86_64__)
+        ((ucontext_t *)uc_)->uc_mcontext.gregs[REG_EFL] |= 0x100;   /* one instruction, then SIGTRAP protects again */
+#else
+        usf_watch_rearm = 1;
+#endif
+        return 1;
+    }
+    ucontext_t *uc = uc_;
+    uintptr_t pc = 0;
+#if defined(__x86_64__)
+    pc = (uintptr_t)uc->uc_mcontext.gregs[REG_RIP];
+#elif defined(__aarch64__)
+    pc = (uintptr_t)uc->uc_mcontext.pc;
+#endif
+    char b[200];
+    put_pc("watch: written by", pc);
+    snprintf(b, sizeof b, "watch: guest address %08x\n", (uint32_t)(a - (uintptr_t)usf_mem));
+    put(b);
+    mprotect(HOST(usf_watch_page), 4096, PROT_READ | PROT_WRITE);
+    usf_watch_page = 0;
+    return 1;
+}
+
+static void on_trap(int sig, siginfo_t *si, void *uc_) {     /* after the single step of a neighbour's write */
+    (void)sig; (void)si;
+#if defined(__x86_64__)
+    ((ucontext_t *)uc_)->uc_mcontext.gregs[REG_EFL] &= ~0x100;
+#endif
+    if (usf_watch_page) mprotect(HOST(usf_watch_page), 4096, PROT_READ);
+}
+
 static void on_fault(int sig, siginfo_t *si, void *uc_) {
+    if (watch_hit(si, uc_)) return;
     if (g_quitting) {
         static const char m[] = "usf: fault during the game's shutdown: exiting normally\n";
         if (write(2, m, sizeof m - 1) < 0) {}
@@ -416,6 +458,11 @@ static void catch_faults(void) {
     sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
     sigaction(SIGSEGV, &sa, &old_segv);
     sigaction(SIGBUS, &sa, &old_bus);
+    struct sigaction st;
+    memset(&st, 0, sizeof st);
+    st.sa_sigaction = on_trap;
+    st.sa_flags = SA_SIGINFO;
+    sigaction(SIGTRAP, &st, NULL);
 }
 
 int main(int argc, char **argv) {
