@@ -201,7 +201,7 @@ slots unused), with no Steam or GOG Galaxy behind them in the GOG 4.1a build. Wh
 | Is unlocked | `0x46FFC0`: `[0xCDCC80 + 0x14 + 4*i] != 0` (manager singleton `0xCEEC38` → `0xCDCC80`; `+0x10` = show the toast) |
 | Definitions, 24 bytes each | `0xBCA640`: `+8` icon sheet (`menus/featsIcons*.anb`), `+12` internal name, `+20` campaign (0 Shovel, 1 Plague, 2 Specter, 3 King, 6 unused) |
 | Texts | `loctext/menus.stb`, keys `achievement_name_<i+1>` / `achievement_description_<i+1>` (open `0x405720` + `0x405780`, look up `0x405a30`; keys hashed with lookup3 `0x418ca0`, seed 123456789) |
-| Icons | `menus/featsIcons*.anb` in `data/global_vram.pak`, frames compressed with wfLZ (not exported yet) |
+| Icons | `menus/featsIcons*.anb` in `data/global_vram.pak`, frames compressed with wfLZ (cut by `feats_icons.c`, below) |
 
 `runtime/src/feats.c` (called from the swap) keeps `conquistas.json` in the Station-Z format: ids
 `<campaign>_<name>` (e.g. `shovel_masterAngler`), titles and descriptions read with the game's own functions from the
@@ -221,4 +221,26 @@ Knight` with `saveData.bin;session.bin` (render.bin and input.bin stay per devic
 restore is needed: `estado.txt` is outside the save, so feats are never lost. Publishing (portal): package
 `io.github.belmantegu.shovelknightpc`, "Save na nuvem" on, the APK certificate's SHA-256
 (`apksigner verify --print-certs private/android/shovel-knight-pc.apk`; today's build, signed with the debug key: `179513925707ce4ce3cffc91183342b4e61934e3f01b4294f6c1d9476c929401`). Not yet checked on a phone (the S23
-disconnected before the install); the icons are the next step.
+disconnected before the install).
+
+### Feat icons
+
+Station-Z keeps only the texts in the cloud; the icons stay on the phone, so the APK cuts them from the player's
+copy: `runtime/src/feats_icons.c`, from a low-priority thread at start, writes `<export>/icones/<id>.png` (105
+files, 28x28 to 44x44, skipped when already there) and `conquistas.json` then names each one in `imagem_local`
+(the library's `AchievementIcons` zips them for the app, never uploaded). What was learned of the formats:
+
+- `.anb`: after the animation records, the marker `ff ff ff 00`, a byte count and the animations' name hashes
+  (lookup3 `hashlittle(name, 123456789)`, the same hash as the text keys); 0x18 bytes after a hash in its record is
+  the frame index; frame records `(w, h, 32, 0, u64 offset)`, pixels RGBA at offset + 0x28, wfLZ-compressed. Each
+  sheet also has an `empty` animation (the grey locked box).
+- wfLZ: `"WFLZ"`, packed size, unpacked size, then blocks `(u16 distance, u8 length, u8 literals)`: a match of
+  length + 4 bytes, then the literals.
+
+The PNG files are written with stored deflate blocks (no zlib). Verified on PC: 105 icons, pixel-identical to an
+independent Python cut, the JSON names all 105.
+
+![Some of the cut icons (Shovel, Plague, Specter, King)](media/feat-icons-cut.jpg)
+
+On the S23 the APK installs and opens (the launcher asks for the game files: that phone has no imported copy yet),
+so the phone test with Station-Z waits for an import.

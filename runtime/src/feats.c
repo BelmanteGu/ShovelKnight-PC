@@ -15,7 +15,8 @@
  * locked here, even if a save without it is loaded. Written as .tmp then renamed, from a short-lived thread.
  * The folder: SK_EXPORT_DIR; Android: <data>/export (read by the Station-Z library in the app); PC: the user's
  * Documents (XDG) + /Stationz/shovel-knight-treasure-trove. SK_EXPORT=0 turns it off.
- * What it does not do: the icons (feats_icons.c), the cloud (the Station-Z library, Java), or any toast (the game
+ * The icons are cut at start by feats_icons.c; the file is written again once they are there.
+ * What it does not do: the icons themselves (feats_icons.c), the cloud (the Station-Z library, Java), or any toast (the game
  * shows its own when its option is on).
  */
 #define _GNU_SOURCE
@@ -39,7 +40,9 @@ extern char g_data_dir[];
 static char dir[1100];
 static int ready, off;
 static time_t unlocked[NFEATS];
-static char ids[NFEATS][80];
+static char ids[NFEATS][80], sheet[NFEATS][64], anim[NFEATS][64];
+static volatile int icons_done;
+static int icons_listed;
 static char *title[NFEATS], *desc[NFEATS];
 static int have_text;
 
@@ -101,11 +104,15 @@ static void init(void) {
     for (int i = 0; i < NFEATS; i++) {
         uint32_t d = DEFS + 24u * (uint32_t)i;
         snprintf(ids[i], sizeof ids[i], "%s_%s", campaign(R32(d + 20)), R32(d + 12) ? STR(R32(d + 12)) : "feat");
+        snprintf(sheet[i], sizeof sheet[i], "%s", R32(d + 8) ? STR(R32(d + 8)) : "");
+        snprintf(anim[i], sizeof anim[i], "%s", R32(d + 12) ? STR(R32(d + 12)) : "");
     }
     pick_dir();
     if (mkdirs(dir)) { fprintf(stderr, "usf: feats: cannot make %s (%s)\n", dir, strerror(errno)); off = 1; return; }
     load_state();
     fprintf(stderr, "usf: feats -> %s\n", dir);
+    void feats_icons_start(const char *dir, int n, char (*id)[80], char (*sheet)[64], char (*anim)[64], volatile int *done);
+    feats_icons_start(dir, NFEATS, ids, sheet, anim, &icons_done);   /* the icons from the player's copy (feats_icons.c) */
 }
 
 /* the game's text, without its markup */
@@ -250,5 +257,6 @@ void feats_frame(CPU *c, uint32_t frame) {
             dirty = 1;
             fprintf(stderr, "usf: feat unlocked: %s (%s)\n", ids[i], title[i] ? title[i] : "?");
         }
+    if (icons_done && !icons_listed) { icons_listed = 1; dirty = 1; }  /* the icons are in: name them in the JSON */
     if (dirty && have_text) write_all();
 }
