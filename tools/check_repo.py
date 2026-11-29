@@ -14,7 +14,7 @@ FORBIDDEN_SUFFIX = (".dll", ".exe", ".pdb", ".rdc", ".keys", ".jks", ".keystore"
                     # UbiArt / Rayman Origins data formats
                     ".ipk", ".bik", ".fx", ".fxo", ".dds", ".tga", ".ckd", ".isg", ".isc", ".act", ".spv")
 FORBIDDEN_NAME = ("signature",)
-BINARY_OK = (".jpg", ".jpeg", ".png", ".gif", ".webp")  # screenshots: not counted in lines
+BINARY_OK = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".ttf")  # screenshots, fonts: not counted in lines
 
 
 def git_files():
