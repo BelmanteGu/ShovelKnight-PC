@@ -121,7 +121,7 @@ Everything derived from the game (analysis, lifted C, objects, APKs) stays in `p
 | ✅ | On-screen gamepad, menus by the pad |
 | ✅ | Launcher: import from a folder or `.zip` |
 | ✅ | Feats exported for Station-Z (texts and icons from your copy); the game's own toast; feats kept in the save |
-| 🚧 | Station-Z cloud saves: built in, waiting for the game's registration in the portal |
+| ✅ | Station-Z: cloud saves and feats (texts, dates and the feat icons) in the official Station-Z, verified on the Galaxy S23 (2026-11-29) |
 | 🚧 | Ultrawide (off by default, `SK_WIDE=1`): the HUD band stays 400 wide; a strip on the left at a level's start |
 | 🚧 | Touch-control and save options inside the game's own Options menu |
 
