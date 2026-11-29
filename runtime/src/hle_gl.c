@@ -46,6 +46,25 @@ G(egl_create_context) {
 }
 G(egl_destroy_context) { (void)c; (void)a; if (ctx) SDL_GL_DestroyContext(ctx); ctx = NULL; return 1; }
 G(egl_make_current) { (void)c; return SDL_GL_MakeCurrent(sk_window, ARG(3) ? ctx : NULL) ? 1 : 0; }   /* (dpy, draw, read, ctx) */
+/* Ultrawide: the game draws a virtual screen of the size in its render device ([0xCF50D4] + 0x80 / + 0x84, set
+ * to 400x240 by 0x4067A0, which then recomputes its scaling at 0x407560), and its HUD and menus follow that width.
+ * The width is made the screen's own shape at 240 lines (533 on a 20:9 phone, 400 on a 5:3 tablet), checked every
+ * frame since the game may set it again. SK_WIDE=0 keeps 400; SK_VW=<n> forces a width. */
+static void wide_screen(CPU *c) {
+    const char *on = getenv("SK_WIDE");
+    uint32_t dev = R32(0x00CF50D4u);
+    if ((on && on[0] == '0') || !dev || R32(dev + 0x84) != 240) return;
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(sk_window, &w, &h);
+    if (h <= 0) return;
+    uint32_t vw = getenv("SK_VW") ? (uint32_t)atoi(getenv("SK_VW")) : (uint32_t)(240.0 * w / h + 0.5) & ~1u;
+    if (vw < 400) vw = 400;                                    /* narrower than 5:3: the game's own bars */
+    if (R32(dev + 0x80) == vw) return;
+    usf_log("virtual screen %ux240 -> %ux240\n", R32(dev + 0x80), vw);
+    W32(dev + 0x80, vw);
+    guest_thiscall(c, dev, 0x00407560u, 0);
+}
+
 /* SK_SHOT=<frame>:<file.ppm>[,<frame>:<file.ppm>...]: the back buffer of those frames, for docs and tests */
 static void shot(uint32_t frame) {
     const char *spec = getenv("SK_SHOT");
@@ -70,10 +89,11 @@ static void shot(uint32_t frame) {
     }
 }
 G(egl_swap_buffers) {
-    (void)c; (void)a;
+    (void)a;
     static uint32_t frame;
     extern uint32_t sk_frame;
     sk_frame = ++frame;
+    wide_screen(c);
     void touch_draw(void);
     touch_draw();                                               /* the on-screen gamepad over the game (touch.c) */
     shot(frame);
