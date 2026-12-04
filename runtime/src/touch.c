@@ -24,10 +24,10 @@
 
 extern SDL_Window *sk_window;
 
-enum { B_JUMP, B_ATTACK, B_RELIC, B_PREV, B_NEXT, B_ITEMS, B_PAUSE, B_SKIP, NB };
+enum { B_JUMP, B_ATTACK, B_RELIC, B_PREV, B_NEXT, B_ITEMS, B_PAUSE, B_SKIP, B_EYE, NB };
 static const struct {
     const uint16_t *icon;
-    int pad_button;                       /* SDL_GamepadButton */
+    int pad_button;                       /* SDL_GamepadButton; -1: ours (the eye) */
     float size, x, y;                     /* mock-up units (a 540-high screen); x < 0 from the right, y < 0 from the bottom */
 } BTN[NB] = {
     [B_JUMP] = {ICON_JUMP, SDL_GAMEPAD_BUTTON_SOUTH, 104, -30, -30},
@@ -38,6 +38,7 @@ static const struct {
     [B_ITEMS] = {ICON_ITEMS, SDL_GAMEPAD_BUTTON_BACK, 56, 112, 22},
     [B_PAUSE] = {ICON_PAUSE, SDL_GAMEPAD_BUTTON_START, 56, -112, 22},
     [B_SKIP] = {ICON_SKIP, SDL_GAMEPAD_BUTTON_START, 96, -34, -34},
+    [B_EYE] = {ICON_EYE, -1, 56, -184, 22},                   /* shows / hides the rest; beside the pause */
 };
 
 /* What the screen is, from the game's own state machine: the current state is [0xD34070 + 0xC] (read by the game's
@@ -56,6 +57,7 @@ static int screen_mode(void) {
 }
 static int mode = -1;
 static int visible(int b) {
+    if (b == B_EYE) return mode == MODE_PLAY || mode == MODE_CINEMA;
     if (mode == MODE_CINEMA) return b == B_SKIP;
     if (mode == MODE_PLAY) return b != B_SKIP;
     return 0;
@@ -67,10 +69,10 @@ static const int DIR_BTN[4] = {SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DP
                                SDL_GAMEPAD_BUTTON_DPAD_LEFT};
 
 static int enabled;
-/* A real controller (USB / Bluetooth) hides the on-screen pad; a touch brings it back until the next controller is
- * plugged in. vjoy_id is our own virtual pad, which does not count. */
+/* The eye button (beside the pause) hides and shows the rest of the pad. A real controller (USB / Bluetooth) plugged
+ * in hides it too, and unplugging the last one shows it again. vjoy_id is our own virtual pad, which does not count. */
 static SDL_JoystickID vjoy_id;
-static int real_pads, shown_by_touch;
+static int real_pads, controls_hidden;
 static int count_real_pads(void) {                             /* gamepads only: some phones list sensors as joysticks */
     int n = 0, real = 0;
     SDL_JoystickID *ids = SDL_GetGamepads(&n);
@@ -78,7 +80,12 @@ static int count_real_pads(void) {                             /* gamepads only:
     SDL_free(ids);
     return real;
 }
-static int pad_hidden(void) { return real_pads > 0 && !shown_by_touch; }
+static void pads_changed(int n) {
+    if (n > real_pads) controls_hidden = 1;                    /* a controller plugged in */
+    else if (n == 0 && real_pads > 0) controls_hidden = 0;     /* the last one unplugged */
+    if (n != real_pads) usf_log("touch: %d real controller(s)\n", n);
+    real_pads = n;
+}
 static SDL_Joystick *vjoy;
 static float alpha = 0.85f, scale = 1.0f;
 
@@ -99,7 +106,7 @@ static void rect_of(float size, float x, float y, float *cx, float *cy, float *r
 
 /* ---- input ---- */
 static void set_button(int b, int down) {
-    if (!vjoy) return;
+    if (!vjoy || b < 0) return;
     bool ok = SDL_SetJoystickVirtualButton(vjoy, b, down);
     if (getenv("SK_LOG_EVENTS")) {
         SDL_UpdateJoysticks();
@@ -177,13 +184,9 @@ int touch_event(const SDL_Event *e);
 int touch_event(const SDL_Event *e) {
     if (!enabled) return 0;
     if (e->type == SDL_EVENT_JOYSTICK_ADDED || e->type == SDL_EVENT_JOYSTICK_REMOVED) {
-        int n = count_real_pads();
-        if (n > real_pads) shown_by_touch = 0;                  /* a controller plugged in: the pad goes away */
-        if (n != real_pads) usf_log("touch: %d real controller(s)\n", n);
-        real_pads = n;
+        pads_changed(count_real_pads());
         return 0;                                               /* the game's bridge sees it too */
     }
-    if (pad_hidden() && e->type == SDL_EVENT_FINGER_DOWN) { shown_by_touch = 1; return 1; }   /* a touch: back */
     if (e->type != SDL_EVENT_FINGER_DOWN && e->type != SDL_EVENT_FINGER_MOTION && e->type != SDL_EVENT_FINGER_UP &&
         e->type != SDL_EVENT_FINGER_CANCELED)
         return 0;
@@ -196,6 +199,8 @@ int touch_event(const SDL_Event *e) {
         for (i = 0; i < MAXF && fingers[i].used; i++) {}
         if (i == MAXF) return 1;
         int c = hit(x, y);
+        if (c == B_EYE) { controls_hidden = !controls_hidden; return 1; }   /* the eye: hide / show the rest */
+        if (controls_hidden) return 1;                         /* hidden: only the eye answers */
         fingers[i].used = 1;
         fingers[i].id = e->tfinger.fingerID;
         fingers[i].ctl = c;
@@ -248,6 +253,7 @@ void touch_init(void) {
         SDL_AttachVirtualJoystick(&f);
     }
     real_pads = count_real_pads();
+    controls_hidden = real_pads > 0;                            /* a controller already there at start */
     vjoy = id ? SDL_OpenJoystick(id) : NULL;
     fprintf(stderr, "usf: touch controls %s\n", vjoy ? "on (virtual gamepad)" : SDL_GetError());
 }
@@ -311,8 +317,9 @@ static void make_gl(void) {
     for (int b = 0; b < NB; b++)
         for (int on = 0; on < 2; on++) {
             memset(px, 0, sizeof px);
-            disc(px, 32, on);
-            icon_on(px, 32, BTN[b].icon, 16, 8, 8, 0, on);
+            disc(px, 32, b == B_EYE ? 0 : on);
+            if (b == B_EYE) icon_on(px, 32, on ? ICON_EYE_OFF : ICON_EYE, 16, 8, 8, 0, 0);   /* [1]: hidden */
+            else icon_on(px, 32, BTN[b].icon, 16, 8, 8, 0, on);
             tex_btn[b][on] = upload(px, 32);
         }
     memset(px, 0, sizeof px);
@@ -358,21 +365,32 @@ void touch_draw(void) {
         mode = m;
     }
     if (pulse_button >= 0 && --pulse_frames <= 0) { set_button(pulse_button, 0); pulse_button = -1; }
+    {   /* SK_FAKE_PAD_AT=<frame>: test, a second virtual gamepad plugged in while the game runs */
+        static uint32_t f;
+        const char *at = getenv("SK_FAKE_PAD_AT");
+        if (at && ++f == (uint32_t)atoi(at)) {
+            SDL_VirtualJoystickDesc d;
+            SDL_INIT_INTERFACE(&d);
+            d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+            d.naxes = SDL_GAMEPAD_AXIS_COUNT;
+            d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+            d.button_mask = (1u << SDL_GAMEPAD_BUTTON_COUNT) - 1;
+            d.axis_mask = (1u << SDL_GAMEPAD_AXIS_COUNT) - 1;
+            d.name = "Test controller";
+            fprintf(stderr, "usf: test controller plugged in at frame %u: %u\n", f, (unsigned)SDL_AttachVirtualJoystick(&d));
+        }
+    }
     {   /* also counted now and then, in case a connection event did not reach us */
         static int tick;
         if (++tick % 60 == 0) {
-            int n = count_real_pads();
-            if (n > real_pads) shown_by_touch = 0;
-            if (n != real_pads) usf_log("touch: %d real controller(s)\n", n);
-            real_pads = n;
+            pads_changed(count_real_pads());
         }
     }
-    if (pad_hidden()) {                                         /* a real controller: nothing drawn, nothing held */
+    if (controls_hidden) {                                      /* hidden: nothing held (only the eye is drawn) */
         for (int b = 0; b < NB; b++) if (pressed[b]) { pressed[b] = 0; set_button(BTN[b].pad_button, 0); }
         int z[4] = {0};
         apply_dirs(z);
         memset(fingers, 0, sizeof fingers);
-        return;
     }
     {   /* SK_TAP=<frame>:<x>,<y> (fractions of the window): a simulated tap, for tests on the PC */
         static uint32_t f;
@@ -429,7 +447,7 @@ void touch_draw(void) {
     glEnableVertexAttribArray(0);
     glEnableVertexAttribArray(1);
     float cx, cy, r;
-    if (mode == MODE_PLAY) {
+    if (mode == MODE_PLAY && !controls_hidden) {
         rect_of(DPAD_SIZE, DPAD_X, DPAD_Y, &cx, &cy, &r);
         quad(tex_dpad, cx, cy, r);
         static const float off[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
@@ -437,9 +455,9 @@ void touch_draw(void) {
             quad(tex_arrow[k][dirs[k]], cx + off[k][0] * r * 0.62f, cy + off[k][1] * r * 0.62f, r * 14.0f / 48.0f);
     }
     for (int b = 0; b < NB; b++) {
-        if (!visible(b)) continue;
+        if (!visible(b) || (controls_hidden && b != B_EYE)) continue;
         rect_of(BTN[b].size, BTN[b].x, BTN[b].y, &cx, &cy, &r);
-        quad(tex_btn[b][pressed[b] > 0], cx, cy, r);
+        quad(tex_btn[b][b == B_EYE ? controls_hidden : pressed[b] > 0], cx, cy, r);
     }
     /* the game's state back */
     for (int i = 0; i < 2; i++) {

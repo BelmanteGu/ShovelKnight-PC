@@ -344,3 +344,17 @@ back; plugging in a controller again hides it. Counted on connection events and 
 
 Verified by the user on the Galaxy A32 (test APK, cheat on): the Black Knight beaten, the game goes on. The normal
 APK (no cheat: no "cheat on" in the log, the surface 2400x1080, the touch pad) is installed there.
+
+## 2026-12-04 — the eye button; controllers on Android
+
+- An eye button beside the pause (Lucide `eye` / `eye-off`) hides and shows the rest of the pad; hidden, only the
+  eye is drawn and answers. A controller plugged in hides the pad, unplugging the last one shows it again (replaces
+  "a touch brings it back", which hid the pad by mistake). Pictures: no controller; one at start; one plugged in
+  while running (`SK_FAKE_PAD`, `SK_FAKE_PAD_AT=<frame>`): the game kept 60 fps on PC.
+- Plugging a controller in froze the game on the A32 (no log kept). Two likely causes, both changed: SDL's own
+  USB/Bluetooth HID drivers ask for USB permission when a controller is plugged in (a dialog that pauses the game
+  behind the fullscreen picture), so on Android controllers go through Android's input (`SDL_HINT_JOYSTICK_HIDAPI`
+  0); and the activities now handle `touchscreen|density|fontScale|colorMode|uiMode` changes themselves instead of
+  being recreated. To be checked with a controller on the phone.
+
+![No controller / a controller at start / plugged in while running](media/touch-eye-button.jpg)

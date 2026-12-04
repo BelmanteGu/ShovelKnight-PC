@@ -18,6 +18,7 @@ ICONS = [  # (C name, svg, grid)
     ("ICON_ATTACK", "shovel", 16), ("ICON_JUMP", "arrow-big-up", 16), ("ICON_RELIC", "flask-conical", 16),
     ("ICON_PAUSE", "pause", 16), ("ICON_ITEMS", "backpack", 16), ("ICON_PREV", "chevrons-left", 16),
     ("ICON_NEXT", "chevrons-right", 16), ("ICON_SKIP", "skip-forward", 16), ("ICON_ARROW", "arrow-up", 12),
+    ("ICON_EYE", "eye", 16), ("ICON_EYE_OFF", "eye-off", 16),
 ]
 
 

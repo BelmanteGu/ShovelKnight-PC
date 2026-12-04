@@ -47,6 +47,11 @@ N(Init) {
     if (f & SDL2_INIT_VIDEO) g |= SDL_INIT_VIDEO;
     if (f & (SDL2_INIT_JOYSTICK | SDL2_INIT_GAMECONTROLLER)) g |= SDL_INIT_GAMEPAD;
     if (f & SDL2_INIT_HAPTIC) g |= SDL_INIT_HAPTIC;
+#ifdef __ANDROID__
+    /* controllers through Android's own input, not SDL's USB/Bluetooth HID drivers: those ask for USB permission
+     * when a controller is plugged in (a dialog that pauses the game behind the fullscreen picture) */
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+#endif
     if (!SDL_Init(g)) { fprintf(stderr, "usf: SDL_Init(%x): %s\n", f, SDL_GetError()); return 0xFFFFFFFFu; }
     static int touch_ready;
     if (!touch_ready) { void touch_init(void); touch_ready = 1; touch_init(); }   /* the virtual gamepad (touch.c) */
