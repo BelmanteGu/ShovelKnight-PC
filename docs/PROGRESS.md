@@ -341,3 +341,6 @@ back; plugging in a controller again hides it. Counted on connection events and 
 `SK_FAKE_PAD=1` attaches a second virtual gamepad that stands for a real one.
 
 ![Left: no controller. Right: a controller connected](media/touch-hidden-with-controller.jpg)
+
+Verified by the user on the Galaxy A32 (test APK, cheat on): the Black Knight beaten, the game goes on. The normal
+APK (no cheat: no "cheat on" in the log, the surface 2400x1080, the touch pad) is installed there.
