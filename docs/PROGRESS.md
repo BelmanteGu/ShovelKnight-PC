@@ -291,3 +291,15 @@ reports come from. The memory watch now takes the exact address (`usf_watch_addr
 
 The Android build no longer depends on other projects' folders (moved since): SDL3 source, `libSDL3.so` and the JDK
 are copied under `private/deps` (ignored by git).
+
+### The boss crash found and fixed (same day)
+
+With the test APK on a Galaxy A32 (Android 13), the Black Knight died at one hit and the game closed; logcat:
+`usf: STOP at 00a5bc08: indirect call to an address with no lifted function` (ecx = the state manager). `0xA5BC08`
+is a case of a switch in `0xA5B990` (a colour for each game state, called after the boss with state 121): a
+two-level MSVC switch (`movzx eax, byte [eax + 0xA5BF80]; jmp [eax*4 + 0xA5BED4]`) whose bound (`cmp eax, 0x151`) is
+not in the jump's own block (the block is a loop target). `jumptables.py` gave up on it, so the lifter emitted an
+unchecked indirect jump and every case was untranslated. Fix: `_bound_before` reads the nearest `cmp reg, N` in the
+0x40 bytes before the block. Discovery now finds 1882 switch tables (1880 before; the other one is in `0x761330`);
+the 61 "gap" functions that were in fact case bodies of those two switches are inside them now. No table-shaped
+jump (`jmp [R*4 + T]`) is left without a table. Callsites unchanged; 3 lifted files changed.

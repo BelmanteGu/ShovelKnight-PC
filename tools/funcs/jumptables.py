@@ -46,6 +46,29 @@ def _bound(recent, reg_names):
     return None
 
 
+_REGNUM = {"eax": 0, "ecx": 1, "edx": 2, "ebx": 3, "esp": 4, "ebp": 5, "esi": 6, "edi": 7}
+
+
+def _bound_before(img, at, reg, reach=0x40):
+    """N from the nearest `cmp reg, N` encoded in the `reach` bytes before `at`, when the bound is not in the jump's
+    own block: MSVC also emits `cmp eax, N; ja default; jmp L` with L: `movzx; jmp [..]` a few bytes later, the block
+    being the target of a loop (`sub eax, K; cmp eax, N; jbe L`), as in 0xA5B990."""
+    r = _REGNUM.get(reg)
+    if r is None:
+        return None
+    raw = img.bytes_at(at - reach, reach)
+    if not raw:
+        return None
+    for i in range(len(raw) - 3, -1, -1):
+        if r == 0 and i + 5 <= len(raw) and raw[i] == 0x3D:                      # cmp eax, imm32
+            return int.from_bytes(raw[i + 1:i + 5], "little")
+        if i + 6 <= len(raw) and raw[i] == 0x81 and raw[i + 1] == 0xF8 + r:      # cmp r32, imm32
+            return int.from_bytes(raw[i + 2:i + 6], "little")
+        if raw[i] == 0x83 and raw[i + 1] == 0xF8 + r:                            # cmp r32, imm8
+            return raw[i + 2]
+    return None
+
+
 def _family(name):
     """The 32/16/8-bit names of one register, so `cmp cl, 5` bounds an index held in ecx."""
     fam = {"eax": ("eax", "ax", "al"), "ebx": ("ebx", "bx", "bl"), "ecx": ("ecx", "cx", "cl"), "edx": ("edx", "dx", "dl"),
@@ -84,6 +107,8 @@ def find_table(img, recent):
 
     if index_table is not None:
         n = _bound(recent, _family(index_src))
+        if n is None:
+            n = _bound_before(img, recent[0].address, index_src)
         if n is None or n >= 4096:
             return None
         idx = [img.u8(index_table + i) for i in range(n + 1)]
