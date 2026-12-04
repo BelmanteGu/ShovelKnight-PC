@@ -303,3 +303,19 @@ unchecked indirect jump and every case was untranslated. Fix: `_bound_before` re
 0x40 bytes before the block. Discovery now finds 1882 switch tables (1880 before; the other one is in `0x761330`);
 the 61 "gap" functions that were in fact case bodies of those two switches are inside them now. No table-shaped
 jump (`jmp [R*4 + T]`) is left without a table. Callsites unchanged; 3 lifted files changed.
+
+## 2026-12-04 — names from the Linux build (a map, not a new base)
+
+The player's GOG installer also has the Linux build (`shovel_knight_treasure_trove_4_1_36252.sh`, 4.1 of Feb 2020;
+ours is the Windows 4.1a). Its executables are **not stripped**: ~22,600 named functions (`nm`). They stay a
+reference only (copied to `private/linux-ref/`, ignored by git); the APK is still the Windows build lifted (GLES via
+ANGLE, saves and imports unchanged).
+
+`tools/funcs/linux_names.py` names the Windows functions from the 32-bit Linux one: (1) the same set of referenced
+strings, unique on both sides (paths reduced to the file name: MSVC and GCC keep different ones; the Linux code is
+PIC, strings are `[ebx + offset]` from `.got.plt`); (2) the best near match of the string sets; (3) callees in order,
+aligned on the ones already matched; (4) vtables: a Windows vtable (3+ function pointers in `.rdata`) pairs with the
+`_ZTV` that holds its matched methods at a constant slot shift, and its other slots follow. First result: **4081
+named (17.9%)**, `private/analysis/names.json`; `--lookup <address>` prints one. Checked against what was found by
+hand: `0x470190` `Achievements::AchievementUnlockEvent`, `0x404390` `ycGameFlow::ChangeState`, `0x97ECE0`
+`SaveManager::GetSaveData`, `0x405780` `ycLocalizer::Load`.

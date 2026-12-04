@@ -28,10 +28,21 @@ static SDL_DisplayID display_of(int index) {
     SDL_free(ids);
     return id;
 }
+/* Android: the "display" the game sees is the window's own pixel size. SDL's display mode there is the app area
+ * Android reports, which can leave out the camera cutout (a Galaxy A32: about 2200 of 2400): the game centred its
+ * picture in that narrower area, so it sat off centre on the real screen. */
+static int android_size(int *w, int *h) {
+#ifdef __ANDROID__
+    if (sk_window && SDL_GetWindowSizeInPixels(sk_window, w, h) && *w > 0 && *h > 0) return 1;
+#endif
+    (void)w; (void)h;
+    return 0;
+}
 static void put_mode(uint32_t g, const SDL_DisplayMode *m) {    /* SDL2: format, w, h, refresh_rate, driverdata */
+    int aw = 0, ah = 0, an = android_size(&aw, &ah);
     W32(g, 0x16362004u);                                        /* SDL_PIXELFORMAT_RGB888 */
-    W32(g + 4, (uint32_t)(m ? m->w : 1920));
-    W32(g + 8, (uint32_t)(m ? m->h : 1080));
+    W32(g + 4, (uint32_t)(an ? aw : m ? m->w : 1920));
+    W32(g + 8, (uint32_t)(an ? ah : m ? m->h : 1080));
     W32(g + 12, (uint32_t)(m && m->refresh_rate > 0 ? (int)(m->refresh_rate + 0.5f) : 60));
     W32(g + 16, 0);
 }
@@ -193,6 +204,8 @@ N(GetDisplayBounds) {                                           /* (index, SDL_R
     (void)c;
     SDL_Rect r = {0, 0, 1920, 1080};
     SDL_GetDisplayBounds(display_of((int)ARG(0)), &r);
+    int aw = 0, ah = 0;
+    if (android_size(&aw, &ah)) { r.x = r.y = 0; r.w = aw; r.h = ah; }
     W32(ARG(1), (uint32_t)r.x); W32(ARG(1) + 4, (uint32_t)r.y); W32(ARG(1) + 8, (uint32_t)r.w); W32(ARG(1) + 12, (uint32_t)r.h);
     return 0;
 }
