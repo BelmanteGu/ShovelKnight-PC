@@ -67,6 +67,18 @@ static const int DIR_BTN[4] = {SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DP
                                SDL_GAMEPAD_BUTTON_DPAD_LEFT};
 
 static int enabled;
+/* A real controller (USB / Bluetooth) hides the on-screen pad; a touch brings it back until the next controller is
+ * plugged in. vjoy_id is our own virtual pad, which does not count. */
+static SDL_JoystickID vjoy_id;
+static int real_pads, shown_by_touch;
+static int count_real_pads(void) {                             /* gamepads only: some phones list sensors as joysticks */
+    int n = 0, real = 0;
+    SDL_JoystickID *ids = SDL_GetGamepads(&n);
+    for (int i = 0; ids && i < n; i++) if (ids[i] != vjoy_id) real++;
+    SDL_free(ids);
+    return real;
+}
+static int pad_hidden(void) { return real_pads > 0 && !shown_by_touch; }
 static SDL_Joystick *vjoy;
 static float alpha = 0.85f, scale = 1.0f;
 
@@ -164,6 +176,14 @@ static void menu_gesture(const SDL_Event *e, float x, float y) {
 int touch_event(const SDL_Event *e);
 int touch_event(const SDL_Event *e) {
     if (!enabled) return 0;
+    if (e->type == SDL_EVENT_JOYSTICK_ADDED || e->type == SDL_EVENT_JOYSTICK_REMOVED) {
+        int n = count_real_pads();
+        if (n > real_pads) shown_by_touch = 0;                  /* a controller plugged in: the pad goes away */
+        if (n != real_pads) usf_log("touch: %d real controller(s)\n", n);
+        real_pads = n;
+        return 0;                                               /* the game's bridge sees it too */
+    }
+    if (pad_hidden() && e->type == SDL_EVENT_FINGER_DOWN) { shown_by_touch = 1; return 1; }   /* a touch: back */
     if (e->type != SDL_EVENT_FINGER_DOWN && e->type != SDL_EVENT_FINGER_MOTION && e->type != SDL_EVENT_FINGER_UP &&
         e->type != SDL_EVENT_FINGER_CANCELED)
         return 0;
@@ -221,6 +241,13 @@ void touch_init(void) {
     d.axis_mask = (1u << SDL_GAMEPAD_AXIS_COUNT) - 1;
     d.name = "Touch controls";
     SDL_JoystickID id = SDL_AttachVirtualJoystick(&d);
+    vjoy_id = id;
+    if (getenv("SK_FAKE_PAD")) {                                /* test: a second virtual gamepad stands for a real one */
+        SDL_VirtualJoystickDesc f = d;
+        f.name = "Test controller";
+        SDL_AttachVirtualJoystick(&f);
+    }
+    real_pads = count_real_pads();
     vjoy = id ? SDL_OpenJoystick(id) : NULL;
     fprintf(stderr, "usf: touch controls %s\n", vjoy ? "on (virtual gamepad)" : SDL_GetError());
 }
@@ -331,6 +358,22 @@ void touch_draw(void) {
         mode = m;
     }
     if (pulse_button >= 0 && --pulse_frames <= 0) { set_button(pulse_button, 0); pulse_button = -1; }
+    {   /* also counted now and then, in case a connection event did not reach us */
+        static int tick;
+        if (++tick % 60 == 0) {
+            int n = count_real_pads();
+            if (n > real_pads) shown_by_touch = 0;
+            if (n != real_pads) usf_log("touch: %d real controller(s)\n", n);
+            real_pads = n;
+        }
+    }
+    if (pad_hidden()) {                                         /* a real controller: nothing drawn, nothing held */
+        for (int b = 0; b < NB; b++) if (pressed[b]) { pressed[b] = 0; set_button(BTN[b].pad_button, 0); }
+        int z[4] = {0};
+        apply_dirs(z);
+        memset(fingers, 0, sizeof fingers);
+        return;
+    }
     {   /* SK_TAP=<frame>:<x>,<y> (fractions of the window): a simulated tap, for tests on the PC */
         static uint32_t f;
         unsigned at = 0;

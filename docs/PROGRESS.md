@@ -332,3 +332,12 @@ The display modes and bounds the game reads are the window's own size on Android
 | Before | After |
 |---|---|
 | ![](media/a32-before-centering.jpg) | ![](media/a32-after-centering.jpg) |
+
+## 2026-12-04 — a real controller hides the on-screen pad
+
+When a USB or Bluetooth gamepad is connected (`SDL_GetGamepads`, our own virtual pad left out; gamepads only, since
+some phones list sensors as joysticks), the on-screen pad is neither drawn nor held. A touch on the screen brings it
+back; plugging in a controller again hides it. Counted on connection events and every 60 frames. Test on PC:
+`SK_FAKE_PAD=1` attaches a second virtual gamepad that stands for a real one.
+
+![Left: no controller. Right: a controller connected](media/touch-hidden-with-controller.jpg)
