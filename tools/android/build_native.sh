@@ -9,13 +9,13 @@ set -e
 cd "$(dirname "$0")/../.."
 NDK=${NDK:-$HOME/Android/Sdk/ndk/28.2.13676358}
 TC=$(ls -d $NDK/toolchains/llvm/prebuilt/*/bin | head -1)
-SDL3_SRC=${SDL3_SRC:-$HOME/Documentos/Projetos/Recomps/Castlevania/private/third_party/SDL3-3.4.0}
-SDL3_ANDROID=${SDL3_ANDROID:-$HOME/Documentos/Projetos/Recomps/Castlevania/private/build-android/sdl3}
+SDL3_SRC=${SDL3_SRC:-$PWD/private/deps/SDL3-3.4.0}
+SDL3_ANDROID=${SDL3_ANDROID:-$PWD/private/deps/sdl3-android}
 OUT=private/android/lib/arm64-v8a
 OBJ=private/android/obj
 CC="$TC/clang --target=aarch64-linux-android30"
 rm -rf $OBJ; mkdir -p $OBJ $OUT
-CFLAGS="-O2 -g -fPIC -Wall -Wno-unused-parameter -ffp-contract=off -fwrapv -fno-strict-aliasing -Iruntime/include -Iruntime/src -I$SDL3_SRC/include"
+CFLAGS="-O2 -g -fPIC -Wall -Wno-unused-parameter -ffp-contract=off -fwrapv -fno-strict-aliasing -Iruntime/include -Iruntime/src -I$SDL3_SRC/include $SK_CFLAGS"   # SK_CFLAGS=-DSK_CHEAT_BUILD: the test APK (cheat on)
 export CC CFLAGS OBJ                                            # four at a time (a light load on the machine)
 ls runtime/src/*.c | xargs -P 4 -I{} sh -c 'nice -n 19 $CC $CFLAGS -c "{}" -o "$OBJ/$(basename "{}" .c).o"'
 [ "$(ls $OBJ/*.o | wc -l)" -eq "$(ls runtime/src/*.c | wc -l)" ] || { echo "error: a runtime file did not compile"; exit 1; }

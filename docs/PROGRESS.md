@@ -272,3 +272,22 @@ up). Checked on the S23 with the system rotation locked to portrait: the game st
 The user's call: the ultrawide doesn't look good enough (the HUD band, the strip at a level's start), so the game
 keeps its own 400x240 with side bars. `wide_screen` now runs only with `SK_WIDE=1`. Checked on the S23: no
 "virtual screen" change in the log.
+
+## 2026-12-04 — tools to chase "the game closes after a boss"
+
+Players report the game closing right after a boss is beaten. To get there without playing, `runtime/src/devtools.c`
+(test tools, all off unless asked):
+
+| Variable | What it does |
+|---|---|
+| `SK_STATE=<index>` | At the title, asks the game for that state with its own request (`0x404390` on the state manager `0xD34070`: index, transition out, transition in). Indices are the state table's (`private/analysis/gamestates.txt`): 13 Plains, 116 level map, 205 the Black Knight boss challenge. Plains starts fine from the title. |
+| `SK_PAD=<from>-<to>:<button>,...` | Holds a virtual-gamepad button between two frames (PC needs `SK_TOUCH=1`); scripted keyboard keys do not move the player. |
+| `SK_FINDHP=<frame>` | Notes every heap float of 8.0, reports the first that becomes 7.0 (a hit) and watches it. Found: the player is `[0xD072CC]`, its life component at `+0xBD0`, life a float at `+0x20`; written by `0x73BD40`. |
+| `SK_CHEAT=1` | `0x73BD40` (the life component's "take a hit", thiscall, 2 arguments, one vtable slot at `0xBF31BC`) goes through a thunk: hits on the player are dropped; anyone else's life is set near zero first, so the game's own code kills them. A build with `SK_CFLAGS=-DSK_CHEAT_BUILD` has it on (the test APK `private/android/shovel-knight-pc-TESTE-cheat.apk`, never released). |
+
+Checked on PC: from the title to the Plains (state 13) with the cheat: a beeto dies at the first hit and the life
+stays full. The Black Knight boss challenge (205) is a variant with its own rules ("MISS!") and is not where the
+reports come from. The memory watch now takes the exact address (`usf_watch_addr`).
+
+The Android build no longer depends on other projects' folders (moved since): SDL3 source, `libSDL3.so` and the JDK
+are copied under `private/deps` (ignored by git).

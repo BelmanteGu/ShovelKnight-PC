@@ -193,8 +193,9 @@ G(egl_swap_buffers) {
         const char *w = getenv("SK_WATCH");
         unsigned f = 0, addr = 0;
         if (w && sscanf(w, "%u:%x", &f, &addr) == 2 && f == frame) {
-            extern uint32_t usf_watch_page;
+            extern uint32_t usf_watch_page, usf_watch_addr;
             usf_watch_page = addr & ~0xFFFu;
+            usf_watch_addr = addr;                              /* only that address (its neighbours write on) */
             fprintf(stderr, "usf: watch %08x armed (value %u)\n", addr, R32(addr));
             mprotect(HOST(usf_watch_page), 4096, PROT_READ);
         }
@@ -229,6 +230,8 @@ G(egl_swap_buffers) {
     capture_logo();
     void feats_frame(CPU *c, uint32_t frame);
     feats_frame(c, frame);                                      /* feats -> conquistas.json (feats.c) */
+    void devtools_frame(CPU *c, uint32_t frame);
+    devtools_frame(c, frame);                                   /* test tools, off unless asked (devtools.c) */
     void touch_draw(void);
     touch_draw();                                               /* the on-screen gamepad over the game (touch.c) */
     shot(frame);

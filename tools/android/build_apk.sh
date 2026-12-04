@@ -8,8 +8,8 @@ cd "$(dirname "$0")/../.."
 SDK=${SDK:-$HOME/Android/Sdk}
 BT=$SDK/build-tools/35.0.0
 JAR=$SDK/platforms/android-35/android.jar
-JDK=${JDK:-$HOME/Documentos/Projetos/Recomps/Skullgirls/deps/jdk}
-SDL3_SRC=${SDL3_SRC:-$HOME/Documentos/Projetos/Recomps/Castlevania/private/third_party/SDL3-3.4.0}
+JDK=${JDK:-$PWD/private/deps/jdk}
+SDL3_SRC=${SDL3_SRC:-$PWD/private/deps/SDL3-3.4.0}
 W=private/android/apk
 export PATH="$JDK/bin:$PATH"
 rm -rf $W; mkdir -p $W/res $W/gen $W/classes $W/compiled

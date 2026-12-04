@@ -137,6 +137,8 @@ static void pulse(int button) {
 }
 void touch_pulse(int button);
 void touch_pulse(int button) { pulse(button); }                /* menu_touch.c */
+void touch_set_button(int button, int down);
+void touch_set_button(int button, int down) { set_button(button, down); }   /* devtools.c: scripted pad (tests) */
 void menu_touch_tap(float x, float y);
 int menu_touch_busy(void);
 void menu_touch_frame(int w, int h);
