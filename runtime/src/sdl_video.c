@@ -70,6 +70,22 @@ N(CreateWindow) {                                               /* (title, x, y,
     if (getenv("SK_WINDOWED")) f &= ~(SDL_WindowFlags)SDL_WINDOW_FULLSCREEN;
     sk_window = SDL_CreateWindow(GAME_TITLE, w > 0 ? w : 1280, h > 0 ? h : 720, f);
     if (!sk_window) { fprintf(stderr, "usf: SDL_CreateWindow: %s\n", SDL_GetError()); return 0; }
+#ifdef __ANDROID__
+    {   /* the surface starts at the app area (a Galaxy A32: 2194x1017, without the navigation bar and the camera
+         * cutout) and grows to the whole screen a moment later, once fullscreen applies. The game reads the size
+         * once, here, and lays its picture out in it (off centre and short otherwise): wait for the full screen
+         * (the display's own mode), up to 1.5 s */
+        const SDL_DisplayMode *dm = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(sk_window));
+        int pw = 0, ph = 0, waited = 0;
+        for (; waited < 1500; waited += 10) {
+            SDL_PumpEvents();
+            SDL_GetWindowSizeInPixels(sk_window, &pw, &ph);
+            if (dm && pw >= dm->w && ph >= dm->h) break;
+            SDL_Delay(10);
+        }
+        fprintf(stderr, "usf: surface %dx%d after %d ms (display %dx%d)\n", pw, ph, waited, dm ? dm->w : 0, dm ? dm->h : 0);
+    }
+#endif
     sk_window_guest = gcalloc(256);
     fprintf(stderr, "usf: window %dx%d flags %08x (%s)\n", w, h, flags, ARG(0) ? STR(ARG(0)) : "");
     return sk_window_guest;
@@ -104,6 +120,8 @@ N(GetWindowSize) {
     (void)c;
     int w = 0, h = 0;
     if (W2H(ARG(0))) SDL_GetWindowSize(sk_window, &w, &h);
+    static int lw, lh;
+    if (w != lw || h != lh) { lw = w; lh = h; fprintf(stderr, "usf: SDL_GetWindowSize -> %dx%d\n", w, h); }
     if (ARG(1)) W32(ARG(1), (uint32_t)w);
     if (ARG(2)) W32(ARG(2), (uint32_t)h);
     return 0;
@@ -112,6 +130,8 @@ N(GL_GetDrawableSize) {
     (void)c;
     int w = 0, h = 0;
     if (W2H(ARG(0))) SDL_GetWindowSizeInPixels(sk_window, &w, &h);
+    static int lw, lh;
+    if (w != lw || h != lh) { lw = w; lh = h; fprintf(stderr, "usf: SDL_GL_GetDrawableSize -> %dx%d\n", w, h); }
     if (ARG(1)) W32(ARG(1), (uint32_t)w);
     if (ARG(2)) W32(ARG(2), (uint32_t)h);
     return 0;

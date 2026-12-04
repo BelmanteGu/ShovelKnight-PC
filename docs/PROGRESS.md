@@ -319,3 +319,16 @@ aligned on the ones already matched; (4) vtables: a Windows vtable (3+ function 
 named (17.9%)**, `private/analysis/names.json`; `--lookup <address>` prints one. Checked against what was found by
 hand: `0x470190` `Achievements::AchievementUnlockEvent`, `0x404390` `ycGameFlow::ChangeState`, `0x97ECE0`
 `SaveManager::GetSaveData`, `0x405780` `ycLocalizer::Load`.
+
+## 2026-12-04 — the picture off centre on a Galaxy A32
+
+On the A32 the picture sat to the left and short. The log showed why: right after `SDL_CreateWindow` the surface is
+still the app area, **2194x1017** (without the navigation bar and the camera cutout); the game reads the drawable
+size once there and lays its picture out in it (`viewport 193 0 1808 1017`), and the surface becomes 2400x1080 a
+moment later without the game noticing. `CreateWindow` on Android now pumps events until the surface reaches the
+display's mode (30 ms on the A32, at most 1.5 s): the game then gets 2400x1080 and centres at `240 0 1920 1080`.
+The display modes and bounds the game reads are the window's own size on Android as well.
+
+| Before | After |
+|---|---|
+| ![](media/a32-before-centering.jpg) | ![](media/a32-after-centering.jpg) |
