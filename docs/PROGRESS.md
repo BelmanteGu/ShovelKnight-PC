@@ -358,3 +358,12 @@ APK (no cheat: no "cheat on" in the log, the surface 2400x1080, the touch pad) i
   being recreated. To be checked with a controller on the phone.
 
 ![No controller / a controller at start / plugged in while running](media/touch-eye-button.jpg)
+
+## 2026-12-04 — release 1.0
+
+`conquistas.json` checked against the Station-Z rules (105 feats, ids `[A-Za-z0-9_.:-]{1,64}` and unique, titles
+without the game's markup, a local icon under 256 KB each, ISO dates). The adb feat test (`feat_test`) is gone from
+the Android app (it could unlock feats for Station-Z); `SK_FEAT_TEST` stays for PC tests. Version 1.0 (code 2),
+signed with the same key as 0.1 (it installs over it; the certificate registered in Station-Z is unchanged). Built
+with `SK_PUBLIC=1`: unlike 0.1, no art from the game in the APK (the launcher uses its own until the game's logo is
+cut from the player's copy at the first title screen).

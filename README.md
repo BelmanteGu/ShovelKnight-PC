@@ -117,8 +117,9 @@ Everything derived from the game (analysis, lifted C, objects, APKs) stays in `p
 | | |
 |:---:|---|
 | ✅ | Linux build: title, levels, sound, about 60 FPS |
-| ✅ | Android ARM64 on the Galaxy S23 and a Galaxy Tab S6 Lite, landscape only |
-| ✅ | On-screen gamepad, menus by the pad |
+| ✅ | Android ARM64 on the Galaxy S23, a Galaxy Tab S6 Lite and a Galaxy A32, landscape only, the picture centred at full height |
+| ✅ | On-screen gamepad, menus by the pad; an eye button hides it; a USB/Bluetooth controller hides it by itself |
+| ✅ | Bosses: the game no longer closes after a boss is beaten (1.0) |
 | ✅ | Launcher: import from a folder or `.zip` |
 | ✅ | Feats exported for Station-Z (texts and icons from your copy); the game's own toast; feats kept in the save |
 | ✅ | Station-Z: cloud saves and feats (texts, dates and the feat icons) in the official Station-Z, verified on the Galaxy S23 (2026-11-29) |
